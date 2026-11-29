@@ -182,12 +182,17 @@ jobs:
             # that backup. Recreated releases start fresh, with no legacy maps.
             prepolicy_mappings="$(jq -r --arg current "$mapping_name" --arg cutoff "2026-11-03T15:00:00Z" '
               .assets[]
-              | select(.name | test("^wambridge-.*-r8-mapping[.]txt$"))
+              | select(.name | test("^wambridge-.*-r8-mapping[.]txt([.]gz)?$"))
               | select(.name != $current and .created_at < $cutoff)
               | .name
             ' <<< "$release_json")" || return 1
             if [[ -z "$prepolicy_mappings" ]]; then
               return 0
+            fi
+            # The frozen archive predates gzip mappings; never assume it covers them.
+            if grep -qE '[.]gz$' <<< "$prepolicy_mappings"; then
+              echo "Pre-policy compressed R8 mapping has no verified backup" >&2
+              return 1
             fi
             observed="$(jq -r '[.assets[] | select(.name == "wambridge-r8-legacy-20261103.zip") | .digest] | first // ""' <<< "$release_json")" || return 1
             if [[ "$observed" != "$expected_legacy_digest" ]]; then
