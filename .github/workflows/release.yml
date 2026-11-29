@@ -240,7 +240,7 @@ jobs:
             # Reject missing historical backup before changing any published assets.
             if [[ "$ROLLING" == "true" ]]; then
               gh release view "$TAG" --json assets --jq '.assets[].name' > previous-assets.txt
-              if grep -E '^wambridge-.*-r8-mapping[.]txt([.]gz)? previous-assets.txt |
+              if grep -E '^wambridge-.*-r8-mapping[.]txt([.]gz)?$' previous-assets.txt |
                    grep -Fxv "$mapping_name" >/dev/null; then
                 verify_legacy_archive
               fi
@@ -267,7 +267,7 @@ jobs:
             # Historical maps live in a one-time legacy ZIP or fixed versioned releases.
             # Cleanup happens only after the replacement assets and release metadata succeed.
             gh release view "$TAG" --json assets --jq '.assets[].name' > release-assets.txt
-            if grep -E '^wambridge-.*-r8-mapping[.]txt$' release-assets.txt |
+            if grep -E '^wambridge-.*-r8-mapping[.]txt([.]gz)?$' release-assets.txt |
                  grep -Fxv "$mapping_name" >/dev/null; then
               verify_legacy_archive
             fi
@@ -279,193 +279,6 @@ jobs:
                   fi
                   ;;
                 wambridge-*-r8-mapping.txt|wambridge-*-r8-mapping.txt.gz)
-                  if [[ "$asset" != "$mapping_name" ]]; then
-                    gh release delete-asset "$TAG" "$asset" --yes
-                  fi
-                  ;;
-              esac
-            done < release-assets.txt
-
-            # One-time cleanup of the superseded rolling prerelease channel.
-            gh release delete beta --yes >/dev/null 2>&1 || true
-            gh api --method DELETE "repos/${GH_REPO}/git/refs/tags/beta" >/dev/null 2>&1 || true
-          fi
-
-  python:
-    needs: version
-    if: needs.version.outputs.rolling == 'false'
-    runs-on: ubuntu-slim
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10
-        with:
-          enable-cache: false
-      - run: uv python install 3.15
-      - name: Validate Python package metadata
-        env:
-          RELEASE_VERSION: ${{ needs.version.outputs.name }}
-        run: |
-          uv run --no-project --python 3.15 -- python -c 'import os, pathlib, tomllib; p=tomllib.loads(pathlib.Path("pyproject.toml").read_text())["project"]; assert p["name"] == "wambridge"; assert p["version"] == os.environ["RELEASE_VERSION"]'
-      - name: Build wheel and sdist
-        run: |
-          uv build --no-sources --out-dir dist
-          test "$(find dist -maxdepth 1 -name '*.whl' | wc -l)" -eq 1
-          test "$(find dist -maxdepth 1 -name '*.tar.gz' | wc -l)" -eq 1
-      - name: Smoke test wheel and Python package
-        shell: bash
-        run: |
-          set -euo pipefail
-          wheel="$(find dist -maxdepth 1 -name '*.whl' -print -quit)"
-          uv run --no-project --python 3.15 --with "./$wheel" -- python -c 'import wambridge, wambridge.radio_cli, wambridge.station_packs'
-          uv run --no-project --python 3.15 --with "./$wheel" -- wambridge --help
-          uv run --no-project --python 3.15 --with . -- python -m unittest discover -s tests -v
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: wambridge-python-distributions
-          path: dist/*
-          if-no-files-found: error
-
-  pypi:
-    needs: [version, python, publish]
-    if: needs.version.outputs.rolling == 'false'
-    runs-on: ubuntu-slim
-    environment:
-      name: pypi
-      url: https://pypi.org/project/wambridge/
-    permissions:
-      id-token: write
-    steps:
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10
-        with:
-          enable-cache: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: wambridge-python-distributions
-          path: dist
-      - run: uv publish --check-url https://pypi.org/simple/ dist/*
- previous-assets.txt |
-                   grep -Fxv "$mapping_name" >/dev/null; then
-                verify_legacy_archive
-              fi
-            fi
-            # Upload the new mapping before replacing the rolling APK, without
-            # overwriting or deleting older mappings if publication fails.
-            if ! gh release view "$TAG" --json assets --jq '.assets[].name' | grep -Fxq "$mapping_name"; then
-              gh release upload "$TAG" "mapping/$mapping_name"
-            fi
-            gh release upload "$TAG" "${assets[0]}" "${assets[1]}" "${assets[2]}" --clobber
-            gh release edit "$TAG" --title "$TITLE" --notes-file release-notes.md --latest --target "$GITHUB_SHA"
-          else
-            gh release create "$TAG" "${assets[@]}" --target "$GITHUB_SHA" --title "$TITLE" --latest --notes-file release-notes.md
-          fi
-
-          if [[ "$ROLLING" == "true" ]]; then
-            # Move tag only after the assets and release target are published.
-            # The foobar update checker reads target_commitish from the release API.
-            if ! gh api --method PATCH "repos/${GH_REPO}/git/refs/tags/${TAG}" -f sha="$GITHUB_SHA" -F force=true >/dev/null 2>&1; then
-              gh api --method POST "repos/${GH_REPO}/git/refs" -f ref="refs/tags/${TAG}" -f sha="$GITHUB_SHA" >/dev/null
-            fi
-
-            # Rolling releases retain only the current APK and its R8 mapping.
-            # Historical maps live in a one-time legacy ZIP or fixed versioned releases.
-            # Cleanup happens only after the replacement assets and release metadata succeed.
-            gh release view "$TAG" --json assets --jq '.assets[].name' > release-assets.txt
-            if grep -E '^wambridge-.*-r8-mapping[.]txt([.]gz)? release-assets.txt |
-                 grep -Fxv "$mapping_name" >/dev/null; then
-              verify_legacy_archive
-            fi
-            while IFS= read -r asset; do
-              case "$asset" in
-                wambridge-*.apk)
-                  if [[ "$asset" != "wambridge-${VERSION}.apk" ]]; then
-                    gh release delete-asset "$TAG" "$asset" --yes
-                  fi
-                  ;;
-                wambridge-*-r8-mapping.txt)
-                  if [[ "$asset" != "$mapping_name" ]]; then
-                    gh release delete-asset "$TAG" "$asset" --yes
-                  fi
-                  ;;
-              esac
-            done < release-assets.txt
-
-            # One-time cleanup of the superseded rolling prerelease channel.
-            gh release delete beta --yes >/dev/null 2>&1 || true
-            gh api --method DELETE "repos/${GH_REPO}/git/refs/tags/beta" >/dev/null 2>&1 || true
-          fi
-
-  python:
-    needs: version
-    if: needs.version.outputs.rolling == 'false'
-    runs-on: ubuntu-slim
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10
-        with:
-          enable-cache: false
-      - run: uv python install 3.15
-      - name: Validate Python package metadata
-        env:
-          RELEASE_VERSION: ${{ needs.version.outputs.name }}
-        run: |
-          uv run --no-project --python 3.15 -- python -c 'import os, pathlib, tomllib; p=tomllib.loads(pathlib.Path("pyproject.toml").read_text())["project"]; assert p["name"] == "wambridge"; assert p["version"] == os.environ["RELEASE_VERSION"]'
-      - name: Build wheel and sdist
-        run: |
-          uv build --no-sources --out-dir dist
-          test "$(find dist -maxdepth 1 -name '*.whl' | wc -l)" -eq 1
-          test "$(find dist -maxdepth 1 -name '*.tar.gz' | wc -l)" -eq 1
-      - name: Smoke test wheel and Python package
-        shell: bash
-        run: |
-          set -euo pipefail
-          wheel="$(find dist -maxdepth 1 -name '*.whl' -print -quit)"
-          uv run --no-project --python 3.15 --with "./$wheel" -- python -c 'import wambridge, wambridge.radio_cli, wambridge.station_packs'
-          uv run --no-project --python 3.15 --with "./$wheel" -- wambridge --help
-          uv run --no-project --python 3.15 --with . -- python -m unittest discover -s tests -v
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: wambridge-python-distributions
-          path: dist/*
-          if-no-files-found: error
-
-  pypi:
-    needs: [version, python, publish]
-    if: needs.version.outputs.rolling == 'false'
-    runs-on: ubuntu-slim
-    environment:
-      name: pypi
-      url: https://pypi.org/project/wambridge/
-    permissions:
-      id-token: write
-    steps:
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10
-        with:
-          enable-cache: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: wambridge-python-distributions
-          path: dist
-      - run: uv publish --check-url https://pypi.org/simple/ dist/*
- release-assets.txt |
-                 grep -Fxv "$mapping_name" >/dev/null; then
-              verify_legacy_archive
-            fi
-            while IFS= read -r asset; do
-              case "$asset" in
-                wambridge-*.apk)
-                  if [[ "$asset" != "wambridge-${VERSION}.apk" ]]; then
-                    gh release delete-asset "$TAG" "$asset" --yes
-                  fi
-                  ;;
-                wambridge-*-r8-mapping.txt)
                   if [[ "$asset" != "$mapping_name" ]]; then
                     gh release delete-asset "$TAG" "$asset" --yes
                   fi
