@@ -38,7 +38,7 @@ internal object MobileUi {
     // content frame has to stay out from under the bars and the keyboard itself. Older releases
     // already keep the window clear.
     private fun keepClearOfSystemBars(activity: Activity) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return
         val content = activity.findViewById<View>(android.R.id.content)
         content.setBackgroundColor(activity.getColor(R.color.wam_background))
         content.setOnApplyWindowInsetsListener { view, insets ->
