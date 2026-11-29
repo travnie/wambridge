@@ -8,8 +8,10 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
+import android.os.Build
 import android.view.Gravity
 import android.view.View
+import android.view.WindowInsets
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -29,6 +31,25 @@ internal object MobileUi {
             } else {
                 View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
             }
+        keepClearOfSystemBars(activity)
+    }
+
+    // Android 15+ draws the window edge to edge and ignores the bar colours above, so the
+    // content frame has to stay out from under the bars and the keyboard itself. Older releases
+    // already keep the window clear.
+    private fun keepClearOfSystemBars(activity: Activity) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        val content = activity.findViewById<View>(android.R.id.content)
+        content.setBackgroundColor(activity.getColor(R.color.wam_background))
+        content.setOnApplyWindowInsetsListener { view, insets ->
+            val obscured = insets.getInsets(
+                WindowInsets.Type.systemBars() or
+                    WindowInsets.Type.displayCutout() or
+                    WindowInsets.Type.ime(),
+            )
+            view.setPadding(obscured.left, obscured.top, obscured.right, obscured.bottom)
+            WindowInsets.CONSUMED
+        }
     }
 
     fun page(context: Context): LinearLayout = LinearLayout(context).apply {
