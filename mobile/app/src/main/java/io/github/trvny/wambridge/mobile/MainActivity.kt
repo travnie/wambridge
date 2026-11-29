@@ -32,6 +32,7 @@ import java.util.concurrent.atomic.AtomicInteger
 internal const val LAUNCHER_ALIAS_CLASS = "trvny.wambridge.mobile.LauncherAlias"
 private const val REQUEST_NOTIFICATIONS = 4101
 private const val KEY_NOTIFICATION_PERMISSION_REQUESTED = "notification_permission_requested"
+private const val STATE_RADIO_FOLLOWS_STATION = "radio_status_follows_station"
 
 class MainActivity : Activity() {
     private lateinit var launcherButton: Button
@@ -115,6 +116,8 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        radioStatusFollowsStation =
+            savedInstanceState?.getBoolean(STATE_RADIO_FOLLOWS_STATION) == true
         MobileUi.applyWindow(this)
         requestNotificationPermission()
 
@@ -787,6 +790,8 @@ class MainActivity : Activity() {
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 renderPhysicalPresets(PhysicalPresetStore.current())
+                // A saved station started meanwhile owns the status line now.
+                if (radioStatusFollowsStation) return@runOnUiThread
                 result.fold(
                     onSuccess = {
                         MobileUi.setStatus(
@@ -805,6 +810,11 @@ class MainActivity : Activity() {
                 )
             }
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(STATE_RADIO_FOLLOWS_STATION, radioStatusFollowsStation)
     }
 
     override fun onStart() {
@@ -1307,16 +1317,20 @@ class MainActivity : Activity() {
         MobileUi.setStatus(radioPresetStatusView, status, radioStationStatusKind(status, RadioService.active))
     }
 
-    private fun playSavedStation(station: MobileRadioStation) {
-        RadioService.announceStart(station.alias)
+    private fun followRadioStation(alias: String) {
+        RadioService.announceStart(alias)
         radioStatusFollowsStation = true
+        renderRadioStationStatus()
+    }
+
+    private fun playSavedStation(station: MobileRadioStation) {
+        followRadioStation(station.alias)
         startForegroundService(
             Intent(this, RadioService::class.java).apply {
                 action = RadioService.ACTION_PLAY
                 putExtra(RadioService.EXTRA_ALIAS, station.alias)
             },
         )
-        renderRadioStationStatus()
     }
 
     private fun toggleRenderer() {
@@ -1426,6 +1440,7 @@ class MainActivity : Activity() {
                     return
                 }
                 showDestination(MainDestination.RADIO)
+                followRadioStation(station.alias)
                 startForegroundService(
                     Intent(this, RadioService::class.java).apply {
                         this.action = RadioService.ACTION_PLAY

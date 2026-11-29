@@ -10,7 +10,9 @@ internal fun radioStationStatusKind(status: String, active: Boolean): MobileUi.S
         status.startsWith("Wi-Fi reconnect failed") -> MobileUi.StatusKind.ERROR
     active ->
         if (status.startsWith("Playing ")) MobileUi.StatusKind.SUCCESS else MobileUi.StatusKind.INFO
-    // "Starting …" is announced before the service has reacted.
-    status == "Stopped" || status.startsWith("Starting ") -> MobileUi.StatusKind.INFO
+    // "Starting …" is announced before the service has reacted. The ellipsis matters: other
+    // messages begin with the station name, which may itself start with "Starting".
+    status == "Stopped" ||
+        (status.startsWith("Starting ") && status.endsWith("…")) -> MobileUi.StatusKind.INFO
     else -> MobileUi.StatusKind.ERROR
 }

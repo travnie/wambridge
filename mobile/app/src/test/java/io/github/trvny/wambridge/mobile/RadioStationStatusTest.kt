@@ -25,6 +25,7 @@ class RadioStationStatusTest {
             "Could not start jazz: timeout",
             "Radio error: connection reset",
             "jazz stream ended",
+            "Starting Point stream ended",
         ).forEach { status ->
             assertEquals(status, MobileUi.StatusKind.ERROR, radioStationStatusKind(status, active = false))
         }
