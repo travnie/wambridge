@@ -131,8 +131,9 @@ class RadioService : Service(), RadioProxyServer.Listener, SamsungWamChannel.Lis
                 desiredStation = null
                 execute {
                     cancelWifiRecovery()
-                    stopRadio()
+                    // Set first: stopRadio() notifies the UI, which reads this line.
                     lastStatus = "Stopped"
+                    stopRadio()
                     stopSelf()
                 }
                 return START_NOT_STICKY
@@ -1055,5 +1056,10 @@ class RadioService : Service(), RadioProxyServer.Listener, SamsungWamChannel.Lis
             private set
         @Volatile var lastStatus = "Stopped"
             private set
+
+        /** Replaces the previous outcome before a requested start reaches the service. */
+        fun announceStart(alias: String) {
+            lastStatus = "Starting $alias…"
+        }
     }
 }

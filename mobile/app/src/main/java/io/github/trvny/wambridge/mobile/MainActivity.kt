@@ -32,6 +32,7 @@ import java.util.concurrent.atomic.AtomicInteger
 internal const val LAUNCHER_ALIAS_CLASS = "trvny.wambridge.mobile.LauncherAlias"
 private const val REQUEST_NOTIFICATIONS = 4101
 private const val KEY_NOTIFICATION_PERMISSION_REQUESTED = "notification_permission_requested"
+private const val STATE_RADIO_FOLLOWS_STATION = "radio_status_follows_station"
 
 class MainActivity : Activity() {
     private lateinit var launcherButton: Button
@@ -46,6 +47,8 @@ class MainActivity : Activity() {
     private lateinit var homeMuteButton: Button
     private lateinit var sleepTimerStatusView: TextView
     private lateinit var radioPresetStatusView: TextView
+    // After a saved station is started, the Radio status line belongs to it until the next preset action.
+    private var radioStatusFollowsStation = false
     private lateinit var radioPhysicalView: LinearLayout
     private lateinit var radioTuneInView: LinearLayout
     private lateinit var radioStationsView: LinearLayout
@@ -113,6 +116,8 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        radioStatusFollowsStation =
+            savedInstanceState?.getBoolean(STATE_RADIO_FOLLOWS_STATION) == true
         MobileUi.applyWindow(this)
         requestNotificationPermission()
 
@@ -375,6 +380,7 @@ class MainActivity : Activity() {
             MobileUi.addWeighted(
                 this,
                 MobileUi.button(this@MainActivity, "Refresh") {
+                    radioStatusFollowsStation = false
                     refreshPhysicalPresets()
                 },
                 marginDp = 0,
@@ -727,7 +733,9 @@ class MainActivity : Activity() {
             snapshot.allPresets.isNotEmpty() && !snapshot.loading -> MobileUi.StatusKind.SUCCESS
             else -> MobileUi.StatusKind.INFO
         }
-        MobileUi.setStatus(radioPresetStatusView, status, statusKind)
+        if (!radioStatusFollowsStation) {
+            MobileUi.setStatus(radioPresetStatusView, status, statusKind)
+        }
 
         fun presetCard(preset: SamsungTuneIn.Preset, badge: String? = null): View =
             tuneInPresetCard(this, preset, badge = badge, enabled = enabled) {
@@ -771,6 +779,7 @@ class MainActivity : Activity() {
 
     private fun playTuneInPreset(preset: SamsungTuneIn.Preset) {
         if (presetExecutor.isShutdown || !presetWorkRunning.compareAndSet(false, true)) return
+        radioStatusFollowsStation = false
         renderPhysicalPresets(PhysicalPresetStore.current())
         MobileUi.setStatus(radioPresetStatusView, "Starting ${preset.title}…")
         presetExecutor.execute {
@@ -781,6 +790,8 @@ class MainActivity : Activity() {
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 renderPhysicalPresets(PhysicalPresetStore.current())
+                // A saved station started meanwhile owns the status line now.
+                if (radioStatusFollowsStation) return@runOnUiThread
                 result.fold(
                     onSuccess = {
                         MobileUi.setStatus(
@@ -799,6 +810,11 @@ class MainActivity : Activity() {
                 )
             }
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(STATE_RADIO_FOLLOWS_STATION, radioStatusFollowsStation)
     }
 
     override fun onStart() {
@@ -834,6 +850,7 @@ class MainActivity : Activity() {
             runOnUiThread {
                 if (!isFinishing && !isDestroyed) {
                     renderHomeState(snapshot)
+                    renderRadioStationStatus()
                     if (currentDestination == MainDestination.SETTINGS && !discoveryOwnsStatus) {
                         refreshStatus()
                     }
@@ -1294,14 +1311,26 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun renderRadioStationStatus() {
+        if (!radioStatusFollowsStation || !::radioPresetStatusView.isInitialized) return
+        val status = RadioService.lastStatus
+        MobileUi.setStatus(radioPresetStatusView, status, radioStationStatusKind(status, RadioService.active))
+    }
+
+    private fun followRadioStation(alias: String) {
+        RadioService.announceStart(alias)
+        radioStatusFollowsStation = true
+        renderRadioStationStatus()
+    }
+
     private fun playSavedStation(station: MobileRadioStation) {
+        followRadioStation(station.alias)
         startForegroundService(
             Intent(this, RadioService::class.java).apply {
                 action = RadioService.ACTION_PLAY
                 putExtra(RadioService.EXTRA_ALIAS, station.alias)
             },
         )
-        MobileUi.setStatus(radioPresetStatusView, "Starting ${station.alias}…")
     }
 
     private fun toggleRenderer() {
@@ -1411,6 +1440,7 @@ class MainActivity : Activity() {
                     return
                 }
                 showDestination(MainDestination.RADIO)
+                followRadioStation(station.alias)
                 startForegroundService(
                     Intent(this, RadioService::class.java).apply {
                         this.action = RadioService.ACTION_PLAY
