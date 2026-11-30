@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="speaker_ip_input" type="id" />
+    <item name="station_alias_input" type="id" />
+    <item name="station_tunein_input" type="id" />
+    <item name="station_urls_input" type="id" />
+</resources>

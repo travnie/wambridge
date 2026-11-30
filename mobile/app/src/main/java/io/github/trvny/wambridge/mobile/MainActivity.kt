@@ -33,6 +33,7 @@ internal const val LAUNCHER_ALIAS_CLASS = "trvny.wambridge.mobile.LauncherAlias"
 private const val REQUEST_NOTIFICATIONS = 4101
 private const val KEY_NOTIFICATION_PERMISSION_REQUESTED = "notification_permission_requested"
 private const val STATE_RADIO_FOLLOWS_STATION = "radio_status_follows_station"
+private const val STATE_DESTINATION = "main_destination_state"
 
 class MainActivity : Activity() {
     private lateinit var launcherButton: Button
@@ -121,9 +122,11 @@ class MainActivity : Activity() {
         MobileUi.applyWindow(this)
         requestNotificationPermission()
 
+        // On recreation the tab the user was on beats the one the launch intent asked for.
         currentDestination = mainDestination(
             intent?.action,
-            intent?.getStringExtra(MainNavigation.EXTRA_DESTINATION),
+            savedInstanceState?.getString(STATE_DESTINATION)
+                ?: intent?.getStringExtra(MainNavigation.EXTRA_DESTINATION),
         )
 
         val root = LinearLayout(this).apply {
@@ -815,6 +818,7 @@ class MainActivity : Activity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putBoolean(STATE_RADIO_FOLLOWS_STATION, radioStatusFollowsStation)
+        outState.putString(STATE_DESTINATION, currentDestination.name)
     }
 
     override fun onStart() {
