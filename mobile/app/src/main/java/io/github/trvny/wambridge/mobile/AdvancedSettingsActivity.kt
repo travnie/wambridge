@@ -2,6 +2,8 @@ package io.github.trvny.wambridge.mobile
 
 import android.app.Activity
 import android.os.Bundle
+import android.text.InputType
+import android.text.method.DigitsKeyListener
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -39,6 +41,10 @@ class AdvancedSettingsActivity : Activity() {
         val speakerCard = MobileUi.card(this)
         speakerCard.addView(MobileUi.label(this, "IPv4 address"))
         speakerIp = MobileUi.field(this, "IPv4 address").apply {
+            id = R.id.speaker_ip_input
+            // Some locales put only a comma on the decimal keypad; saveAndTest turns it into a dot.
+            keyListener = DigitsKeyListener.getInstance("0123456789.,")
+            setRawInputType(InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
             setText(preferences.getString(RendererService.KEY_SPEAKER_IP, ""))
             setSingleLine(true)
         }
@@ -77,9 +83,11 @@ class AdvancedSettingsActivity : Activity() {
     }
 
     private fun saveAndTest() {
-        val value = speakerIp.text.toString().trim()
+        val value = speakerIp.text.toString().trim().replace(',', '.')
         if (!RendererService.isReasonableIpv4(value)) {
             speakerIp.error = "Enter an IPv4 address"
+            // The error text only shows while the field has focus.
+            speakerIp.requestFocus()
             return
         }
         if (RendererService.busy || RadioService.active) {

@@ -33,6 +33,9 @@ class RadioStationsActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         MobileUi.applyWindow(this)
+        // Without these, saving after a rotation mid-edit would lose the artwork and keep the old alias.
+        editingAlias = savedInstanceState?.getString(STATE_EDITING_ALIAS)
+        editingArtworkUrl = savedInstanceState?.getString(STATE_EDITING_ARTWORK)
 
         val content = MobileUi.page(this)
         content.addView(
@@ -81,7 +84,10 @@ class RadioStationsActivity : Activity() {
         content.addView(MobileUi.sectionTitle(this, "Add or edit"))
         editorCard = MobileUi.card(this)
         editorCard.addView(MobileUi.label(this, "Station name"))
-        aliasInput = MobileUi.field(this, "e.g. Radio Paradise").apply { setSingleLine(true) }
+        aliasInput = MobileUi.field(this, "e.g. Radio Paradise").apply {
+            id = R.id.station_alias_input
+            setSingleLine(true)
+        }
         editorCard.addView(aliasInput)
         editorCard.addView(
             MobileUi.label(this, "Stream URLs").apply {
@@ -94,6 +100,7 @@ class RadioStationsActivity : Activity() {
             },
         )
         urlsInput = MobileUi.field(this, "Primary URL\nFallback URL\n…", multiline = true).apply {
+            id = R.id.station_urls_input
             minLines = 3
             maxLines = 7
             inputType =
@@ -112,7 +119,10 @@ class RadioStationsActivity : Activity() {
                 )
             },
         )
-        tuneInInput = MobileUi.field(this, "e.g. s15984").apply { setSingleLine(true) }
+        tuneInInput = MobileUi.field(this, "e.g. s15984").apply {
+            id = R.id.station_tunein_input
+            setSingleLine(true)
+        }
         editorCard.addView(tuneInInput)
         editorCard.addView(
             MobileUi.button(this, "Save station", MobileUi.ButtonKind.PRIMARY) { saveStation() }.apply {
@@ -137,6 +147,14 @@ class RadioStationsActivity : Activity() {
             "Changes here affect the station library shown in Radio.",
             MobileUi.StatusKind.INFO,
         )
+        // After a recreation mid-edit, say again which station Save will replace.
+        editingAlias?.let { MobileUi.setStatus(statusView, "Editing $it.") }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(STATE_EDITING_ALIAS, editingAlias)
+        outState.putString(STATE_EDITING_ARTWORK, editingArtworkUrl)
     }
 
     override fun onResume() {
@@ -487,5 +505,7 @@ class RadioStationsActivity : Activity() {
         private const val REQUEST_IMPORT = 7101
         private const val REQUEST_EXPORT = 7102
         private const val MAX_IMPORT_CHARS = 2 * 1024 * 1024
+        private const val STATE_EDITING_ALIAS = "editing_alias"
+        private const val STATE_EDITING_ARTWORK = "editing_artwork_url"
     }
 }
