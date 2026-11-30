@@ -42,9 +42,9 @@ class AdvancedSettingsActivity : Activity() {
         speakerCard.addView(MobileUi.label(this, "IPv4 address"))
         speakerIp = MobileUi.field(this, "IPv4 address").apply {
             id = R.id.speaker_ip_input
-            keyListener = DigitsKeyListener.getInstance("0123456789.")
-            // Phone keypad: has a dot in every locale, unlike the decimal one.
-            setRawInputType(InputType.TYPE_CLASS_PHONE)
+            // Some locales put only a comma on the decimal keypad; saveAndTest turns it into a dot.
+            keyListener = DigitsKeyListener.getInstance("0123456789.,")
+            setRawInputType(InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
             setText(preferences.getString(RendererService.KEY_SPEAKER_IP, ""))
             setSingleLine(true)
         }
@@ -83,7 +83,7 @@ class AdvancedSettingsActivity : Activity() {
     }
 
     private fun saveAndTest() {
-        val value = speakerIp.text.toString().trim()
+        val value = speakerIp.text.toString().trim().replace(',', '.')
         if (!RendererService.isReasonableIpv4(value)) {
             speakerIp.error = "Enter an IPv4 address"
             // The error text only shows while the field has focus.

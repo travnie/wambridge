@@ -147,6 +147,8 @@ class RadioStationsActivity : Activity() {
             "Changes here affect the station library shown in Radio.",
             MobileUi.StatusKind.INFO,
         )
+        // After a recreation mid-edit, say again which station Save will replace.
+        editingAlias?.let { MobileUi.setStatus(statusView, "Editing $it.") }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
