@@ -374,7 +374,7 @@ When exactly one WAM speaker is discovered, `--speaker` may be omitted.
   playable audio. The bridge exposes only FFmpeg output and returns `404` for
   other paths.
 
-## License
+## [License](LICENSE) <picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/github/github-mcp-server/blob/main/pkg/octicons/icons/law-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://github.com/github/github-mcp-server/blob/main/pkg/octicons/icons/law-light.png"><img src="https://github.com/github/github-mcp-server/blob/main/pkg/octicons/icons/law-light.png" width="20" height="20" alt="law"></picture>
 
 Original code and documentation: [MPL-2.0](https://github.com/travnie/wambridge/blob/main/LICENSE). SPDX/REUSE metadata: [REUSE.toml](https://github.com/travnie/wambridge/blob/main/REUSE.toml). Third-party terms: [notices](https://github.com/travnie/wambridge/blob/main/docs/THIRD_PARTY_NOTICES.md).
 
