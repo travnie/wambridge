@@ -132,7 +132,7 @@ def local_ipv4_addresses() -> list[str]:
         except OSError:
             continue
         for result in results:
-            add(result[4][0])
+            add(str(result[4][0]))
 
     return addresses
 
