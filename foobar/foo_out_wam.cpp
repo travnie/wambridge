@@ -703,7 +703,7 @@ public:
         // without the cap - observed at start: the separate send carried the
         // previous session's slider position, the helper the current one.
         if (wam::helper_state() == wam::HelperState::idle) return;
-        wam::request_volume_step(step);
+        wam::request_routed_volume_step(step);
     }
 
     // foobar hands out dB, the M5 takes raw steps, and the slider has to feel
