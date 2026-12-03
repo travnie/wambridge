@@ -188,6 +188,64 @@ class SamsungCommandTests(TestCase):
         )
 
     @patch("wambridge.samsung.request")
+    def test_asks_again_when_a_broadcast_takes_the_volume_reply(
+        self, request_mock
+    ) -> None:
+        # Observed 2026-12-03: a lone `off` from another message was read as the
+        # volume and failed a playback start.
+        broadcast = WamResponse(
+            method="MuteStatus",
+            result="ok",
+            body="",
+            values={"mute": "off"},
+            matched=False,
+        )
+        answer = WamResponse(
+            method="VolumeLevel", result="ok", body="", values={"volume": "5"}
+        )
+        request_mock.side_effect = [broadcast, answer]
+
+        self.assertEqual(get_volume("10.0.0.118"), 5)
+        self.assertEqual(request_mock.call_count, 2)
+
+    @patch("wambridge.samsung.request")
+    def test_ignores_a_lone_value_without_a_method(self, request_mock) -> None:
+        request_mock.return_value = WamResponse(
+            method=None, result="ok", body="", values={"sleeptime": "7"}
+        )
+
+        with self.assertRaisesRegex(WamApiError, "did not contain a volume"):
+            get_volume("10.0.0.118")
+
+    @patch("wambridge.samsung.monotonic", side_effect=[100.0, 102.0, 105.5])
+    @patch("wambridge.samsung.request")
+    def test_retries_share_one_timeout(self, request_mock, _clock) -> None:
+        request_mock.return_value = WamResponse(
+            method="SleepTime", result="ok", body="", matched=False
+        )
+
+        with self.assertRaisesRegex(WamApiError, "answered GetVolume with"):
+            get_volume("10.0.0.118", timeout=5.0)
+        self.assertEqual(
+            [call.kwargs["timeout"] for call in request_mock.call_args_list],
+            [5.0, 3.0],
+        )
+
+    @patch("wambridge.samsung.request")
+    def test_gives_up_when_only_broadcasts_answer(self, request_mock) -> None:
+        request_mock.return_value = WamResponse(
+            method="SleepTime",
+            result="ok",
+            body="",
+            values={"sleeptime": "7"},
+            matched=False,
+        )
+
+        with self.assertRaisesRegex(WamApiError, "answered GetVolume with SleepTime"):
+            get_volume("10.0.0.118")
+        self.assertEqual(request_mock.call_count, 3)
+
+    @patch("wambridge.samsung.request")
     def test_sets_volume_with_power_on(self, request_mock) -> None:
         request_mock.return_value = WamResponse(
             method="VolumeLevel",
