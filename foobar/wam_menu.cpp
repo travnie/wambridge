@@ -1319,6 +1319,7 @@ void request_volume_step(int step) {
     );
 }
 
+/// Routed-slider variant of request_volume_step, see wam_control.h.
 void request_routed_volume_step(int step) {
     control_dispatcher().request_volume(
         std::max(0, std::min(kMaximumRawVolume, step)),
