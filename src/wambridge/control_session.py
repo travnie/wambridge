@@ -16,6 +16,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Iterator
 from contextlib import AbstractContextManager, contextmanager, nullcontext, suppress
+from pathlib import Path
 
 from .connections import attached_connections_to
 from .identity import load_client_uuid
@@ -185,7 +186,7 @@ def shared_session(
 
 
 def profile_session(
-    config: str | None, alias: str, *, ignore_closing: bool = False
+    config: Path | None, alias: str, *, ignore_closing: bool = False
 ) -> AbstractContextManager[object]:
     """Share one connection to a saved speaker's last known address.
 

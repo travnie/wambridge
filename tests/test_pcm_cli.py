@@ -373,14 +373,15 @@ class PcmCliTests(TestCase):
     @patch("wambridge.pcm_cli.PcmAudioStreamServer", FakePcmServer)
     @patch("wambridge.control_session.load_client_uuid", return_value=CLIENT_UUID)
     @patch("wambridge.control_session.attached_connections_to", return_value=0)
+    @patch("wambridge.pcm_cli.ProfileStore")
     @patch("wambridge.control_session.ProfileStore")
     @patch("wambridge.samsung.LOCAL_OPENER.open", side_effect=OSError("plain"))
     def test_startup_requests_share_one_connection_closed_before_the_watcher(
-        self, plain_mock, store_mock, attached_mock, *_mocks
+        self, plain_mock, store_mock, own_store_mock, attached_mock, *_mocks
     ) -> None:
-        store_mock.return_value.get.return_value = SimpleNamespace(
-            last_ip="10.0.0.118", port=55001
-        )
+        profile = SimpleNamespace(last_ip="10.0.0.118", port=55001, device_id=None)
+        store_mock.return_value.get.return_value = profile
+        own_store_mock.return_value.get.return_value = profile
         connection = ScriptedConnection(
             ("SpkName", "spkname", "M5"),
             ("VolumeLevel", "volume", "37"),

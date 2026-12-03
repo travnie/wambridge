@@ -75,10 +75,10 @@ _ATTACHED_STATES = frozenset(
 # The subset that means the local end has not asked to close yet. FIN_WAIT1,
 # FIN_WAIT2, CLOSING and LAST_ACK all follow a local close and are the kernel
 # finishing the exchange; CLOSE_WAIT is the opposite - the peer closed and this
-# end has not - so it stays. Used only for the caller's own sockets, where the
-# difference between "still holding" and "closing" is knowable. For any other
-# process it is not: a killed helper's sockets sit in FIN_WAIT because the
-# kernel closed them on its way out, and those are exactly the ones to count.
+# end has not - so it stays. By default applied only to the caller's own sockets:
+# for another process a FIN_WAIT may be a killed helper the kernel closed, which
+# "did everything let go" has to count. `unclosed_only` applies it to every
+# process, for the different question "is anyone still using the speaker".
 _UNCLOSED_STATES = frozenset({3, 4, 5, 8})
 
 
