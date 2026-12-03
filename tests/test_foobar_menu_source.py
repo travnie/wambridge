@@ -97,7 +97,7 @@ class FoobarMenuSourceTests(TestCase):
         # spawn its own control-helper process against the shared 55001 port.
         source = SOURCE.read_text(encoding="utf-8")
 
-        self.assertIn("void request_volume(int step)", source)
+        self.assertIn("void request_volume(int step, bool routed)", source)
         self.assertIn("m_pendingVolume = step;", source)
         # Replaced, never appended: only the newest level matters.
         self.assertNotIn("m_pendingVolume.push", source)
@@ -108,13 +108,34 @@ class FoobarMenuSourceTests(TestCase):
         # ...but only briefly: the speaker can be moved by other means.
         self.assertIn("now - m_lastVolumeSent < kVolumeRepeatWindow", source)
 
+    def test_routed_slider_sends_nothing_without_a_helper(self) -> None:
+        # Measured 2026-12-03: at playback start foobar handed the new output the
+        # previous slider position first, and it left as a separate process,
+        # past start_volume_max, beside the starting helper - which once failed.
+        source = OUTPUT_SOURCE.read_text(encoding="utf-8")
+        start = source.index("void volume_set(double decibels) override")
+        body = source[start : source.index("\n    }\n", start)]
+
+        stored = body.index("m_lastVolumeStep.store(step);")
+        idle = body.index("if (wam::helper_state() == wam::HelperState::idle) return;")
+        sent = body.index("wam::request_routed_volume_step(step);")
+        self.assertLess(stored, idle)
+        self.assertLess(idle, sent)
+        # One queued while a helper existed must not leave as a process after it
+        # has gone, either. A lost channel keeps the process fallback.
+        menu = SOURCE.read_text(encoding="utf-8")
+        dropped = menu.index(
+            "if (action.routed && state == wam::HelperState::idle) return false;"
+        )
+        self.assertLess(dropped, menu.index("CreatePipe(&outputRead"))
+
     def test_menu_actions_outrank_slider_levels(self) -> None:
         # Emergency stop must not wait behind a drag, and a stale level is
         # worth dropping rather than delivering late.
         source = SOURCE.read_text(encoding="utf-8")
 
         queue_branch = source.index("out = std::move(m_queue.front());")
-        volume_branch = source.index("out = ControlAction{L\"set-volume\", step, std::nullopt};")
+        volume_branch = source.index("out = ControlAction{L\"set-volume\", step,")
         self.assertLess(queue_branch, volume_branch)
 
     def test_volume_requests_are_clamped_to_the_measured_range(self) -> None:

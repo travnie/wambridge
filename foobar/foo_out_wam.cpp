@@ -698,7 +698,12 @@ public:
         m_gain.store(1.0);
         const int step = volume_step_for(decibels, m_settings.volumeMax);
         m_lastVolumeStep.store(step);
-        wam::request_volume_step(step);
+        // With no helper yet, the next one is launched with this level, capped
+        // for a first start. Sending it separately would race that start
+        // without the cap - observed at start: the separate send carried the
+        // previous session's slider position, the helper the current one.
+        if (wam::helper_state() == wam::HelperState::idle) return;
+        wam::request_routed_volume_step(step);
     }
 
     // foobar hands out dB, the M5 takes raw steps, and the slider has to feel
