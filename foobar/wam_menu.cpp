@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <cstddef>
@@ -374,6 +375,10 @@ std::optional<long long> menu_sleep_deadline_impl() {
 // timer is active.
 constexpr long long kSleepTimerStopLeadSeconds = 2;
 
+// For every stop the plugin makes itself, and a speaker change: a level chosen
+// before it must not follow it. Defined after the dispatcher.
+void invalidate_waiting_levels();
+
 class SleepTimerStopCallback : public main_thread_callback {
 public:
     SleepTimerStopCallback(
@@ -386,6 +391,7 @@ public:
         // before foobar's main thread gets to run it. Only the generation that
         // actually reached its deadline is allowed to stop playback.
         if (m_generation->load() != m_token) return;
+        invalidate_waiting_levels();
         static_api_ptr_t<playback_control> control;
         if (control->is_playing()) control->stop();
     }
@@ -394,6 +400,9 @@ private:
     const std::atomic<unsigned long long>* m_generation;
     unsigned long long m_token;
 };
+
+// The armed deadline in epoch seconds, 0 when none; read by the panel.
+std::atomic<long long> g_sleepDeadline{0};
 
 class SleepTimerCoordinator {
 public:
@@ -414,6 +423,7 @@ public:
             m_generation.fetch_add(1);
             m_deadline.reset();
             if (deadline > 0) m_deadline = deadline;
+            g_sleepDeadline.store((std::max)(0LL, deadline));
         }
         m_cv.notify_all();
     }
@@ -602,6 +612,13 @@ void start_share_helper(const std::wstring& mediaPath) {
 // spawn a control helper per pixel and flood the shared 55001 port, so the
 // dispatcher keeps only the newest pending level and spaces sends out.
 constexpr auto kVolumeSendInterval = std::chrono::milliseconds(250);
+// Repeats of one level are dropped only this long: the speaker can be moved by
+// other means, after which asking for the same level again is a real request.
+constexpr auto kVolumeRepeatWindow = std::chrono::seconds(2);
+
+// -1 until something reports or sets a level.
+std::atomic<int> g_knownStep{-1};
+std::atomic<unsigned> g_stopCount{0};
 
 struct ControlAction {
     std::wstring name;
@@ -662,8 +679,27 @@ public:
             std::lock_guard lock(m_mutex);
             if (m_shutdown) return;
             m_pendingVolume = step;
+            // Under the same lock as the queueing, so that an older result
+            // cannot be published in between.
+            wam::publish_speaker_step(step);
         }
         m_cv.notify_one();
+    }
+
+    // Another speaker: results of actions already running belong to the old
+    // one, and so does the repeat filter.
+    void forget_speaker() {
+        std::lock_guard lock(m_mutex);
+        ++m_speaker;
+        m_lastSentVolume = -1;
+        wam::publish_speaker_step(-1);
+    }
+
+    void drop_pending_level() {
+        std::lock_guard lock(m_mutex);
+        // It was published when queued and will now never reach the speaker.
+        if (m_pendingVolume.has_value()) wam::publish_speaker_step(-1);
+        m_pendingVolume.reset();
     }
 
     void shutdown() {
@@ -751,7 +787,8 @@ private:
         }
     }
 
-    void run_action(const ControlAction& action) {
+    // False when the action was meant to run and did not succeed.
+    bool run_action(const ControlAction& action) {
         // The helper already holds a connection to the speaker's control port.
         // Spawning a process to open a second one is what made this whole
         // approach unsafe during playback, so it is now the fallback for when
@@ -772,12 +809,21 @@ private:
                         kComponentName
                     );
                 }
-                return;
+                return true;
             }
         }
-        if (action.level.has_value() &&
-            wam::send_volume_over_helper(*action.level)) {
-            return;
+        if (action.level.has_value()) {
+            if (wam::send_volume_over_helper(*action.level)) return true;
+            // A starting helper owns the level: drop this one. A process now
+            // would be a second connection beside its own, and holding it for
+            // the channel would deliver it after the capped start, possibly
+            // above start_volume_max. A channel that came up between the send
+            // and this look is treated the same way.
+            const auto state = wam::helper_state();
+            if (state == wam::HelperState::starting ||
+                state == wam::HelperState::connected) {
+                return false;
+            }
         }
 
         SECURITY_ATTRIBUTES security{};
@@ -805,7 +851,7 @@ private:
                 kComponentName,
                 static_cast<unsigned>(GetLastError())
             );
-            return;
+            return false;
         }
         SetHandleInformation(outputRead, HANDLE_FLAG_INHERIT, 0);
 
@@ -827,7 +873,7 @@ private:
                 "%s: could not prepare control-helper handle inheritance",
                 kComponentName
             );
-            return;
+            return false;
         }
 
         std::vector<std::byte> attributeStorage(attributeListSize);
@@ -847,7 +893,7 @@ private:
                 "%s: could not initialize control-helper handle inheritance",
                 kComponentName
             );
-            return;
+            return false;
         }
 
         HANDLE inheritedHandles[] = {nullInput, outputWrite};
@@ -868,7 +914,7 @@ private:
                 "%s: could not restrict control-helper handles",
                 kComponentName
             );
-            return;
+            return false;
         }
 
         const auto helper = control_helper_path();
@@ -900,7 +946,7 @@ private:
                 kComponentName,
                 static_cast<unsigned>(GetLastError())
             );
-            return;
+            return false;
         }
         close_handle(process.hThread);
 
@@ -944,8 +990,34 @@ private:
             // that back is what keeps the slider from disagreeing with the
             // speaker after a menu press.
             const int step = reported_volume(output);
-            if (step >= 0) wam::note_speaker_step(step);
+            if (step >= 0 && settle_level(step, !action.level.has_value())) {
+                wam::note_speaker_step(step);
+            }
         }
+        return shuttingDown || exitCode == 0;
+    }
+
+    // After a failed action neither the repeat filter nor the panel may go on
+    // treating the last level as applied.
+    void forget_level() {
+        std::lock_guard lock(m_mutex);
+        m_lastSentVolume = -1;
+        if (!m_pendingVolume.has_value()) wam::publish_speaker_step(-1);
+    }
+
+    // Takes in the level a finished action reported. False when a newer one is
+    // already waiting: reporting the older would move the sliders back, and a
+    // routed slider would then replace the waiting level with it. An action
+    // that moved the speaker by itself makes the repeat filter stale.
+    bool settle_level(int step, bool movedByAction) {
+        std::lock_guard lock(m_mutex);
+        // Before the pending check: the waiting level may be the very one sent
+        // just before this action moved the speaker away from it.
+        if (movedByAction) m_lastSentVolume = -1;
+        if (m_actionSpeaker != m_speaker) return false;
+        if (m_pendingVolume.has_value()) return false;
+        wam::publish_speaker_step(step);
+        return true;
     }
 
     // "volume=<n>" out of the control helper's own output, or -1 when the
@@ -990,7 +1062,10 @@ private:
             m_pendingVolume.reset();
             // The slider passes through levels that map to a step already set;
             // re-sending them would spend the control port on nothing.
-            if (step == m_lastSentVolume) continue;
+            if (step == m_lastSentVolume &&
+                now - m_lastVolumeSent < kVolumeRepeatWindow) {
+                continue;
+            }
             m_lastSentVolume = step;
             m_lastVolumeSent = now;
             out = ControlAction{L"set-volume", step, std::nullopt};
@@ -1004,8 +1079,11 @@ private:
             {
                 std::unique_lock lock(m_mutex);
                 if (!next_action_locked(lock, action)) return;
+                m_actionSpeaker = m_speaker;
             }
-            run_action(action);
+            if (!run_action(action) && !action.seconds.has_value()) {
+                forget_level();
+            }
         }
     }
 
@@ -1014,6 +1092,8 @@ private:
     std::deque<ControlAction> m_queue;
     std::optional<int> m_pendingVolume;
     int m_lastSentVolume = -1;
+    unsigned m_speaker = 0;
+    unsigned m_actionSpeaker = 0;
     std::chrono::steady_clock::time_point m_lastVolumeSent{};
     std::thread m_worker;
     HANDLE m_process = nullptr;
@@ -1023,6 +1103,39 @@ private:
 ControlDispatcher& control_dispatcher() {
     static ControlDispatcher dispatcher;
     return dispatcher;
+}
+
+void invalidate_waiting_levels() {
+    g_stopCount.fetch_add(1);
+    control_dispatcher().drop_pending_level();
+}
+
+void execute_menu_item(size_t index) {
+    if (index >= kMenuItems.size()) return;
+    const auto& item = kMenuItems[index];
+    if (std::wcscmp(item.action, L"start-sleep-timer") == 0) {
+        const int seconds = configured_sleep_after_stop();
+        if (seconds <= 0) {
+            console::printf(
+                "%s: sleep timer is disabled; set sleep_after_stop in WAM Bridge preferences",
+                kComponentName
+            );
+            return;
+        }
+        control_dispatcher().enqueue_sleep_timer(seconds);
+        return;
+    }
+    if (std::wcscmp(item.action, L"cancel-sleep-timer") == 0) {
+        control_dispatcher().enqueue_sleep_timer(0);
+        return;
+    }
+    if (item.stopsFoobar) {
+        static_api_ptr_t<playback_control> control;
+        control->stop();
+        stop_share_helper();
+        invalidate_waiting_levels();
+    }
+    control_dispatcher().enqueue(item.action);
 }
 
 class WamMenuCommands : public mainmenu_commands {
@@ -1054,30 +1167,7 @@ public:
         t_uint32 index,
         service_ptr_t<service_base>
     ) override {
-        if (index >= kMenuItems.size()) return;
-        const auto& item = kMenuItems[index];
-        if (std::wcscmp(item.action, L"start-sleep-timer") == 0) {
-            const int seconds = configured_sleep_after_stop();
-            if (seconds <= 0) {
-                console::printf(
-                    "%s: sleep timer is disabled; set sleep_after_stop in WAM Bridge preferences",
-                    kComponentName
-                );
-                return;
-            }
-            control_dispatcher().enqueue_sleep_timer(seconds);
-            return;
-        }
-        if (std::wcscmp(item.action, L"cancel-sleep-timer") == 0) {
-            control_dispatcher().enqueue_sleep_timer(0);
-            return;
-        }
-        if (item.stopsFoobar) {
-            static_api_ptr_t<playback_control> control;
-            control->stop();
-            stop_share_helper();
-        }
-        control_dispatcher().enqueue(item.action);
+        execute_menu_item(index);
     }
 
     bool get_display(
@@ -1218,6 +1308,50 @@ void request_volume_step(int step) {
     control_dispatcher().request_volume(
         std::max(0, std::min(kMaximumRawVolume, step))
     );
+}
+
+void run_command(Command command) {
+    GUID guid = pfc::guid_null;
+    switch (command) {
+    case Command::emergency_stop: guid = kEmergencyStopGuid; break;
+    case Command::stop_and_mute: guid = kStandbyGuid; break;
+    case Command::volume_up: guid = kVolumeUpGuid; break;
+    case Command::volume_down: guid = kVolumeDownGuid; break;
+    }
+    for (size_t index = 0; index < kMenuItems.size(); ++index) {
+        if (kMenuItems[index].guid == guid) execute_menu_item(index);
+    }
+}
+
+unsigned stop_count() {
+    return g_stopCount.load();
+}
+
+void set_sleep_timer(int seconds) {
+    control_dispatcher().enqueue_sleep_timer(seconds);
+}
+
+int sleep_seconds_left() {
+    const long long deadline = g_sleepDeadline.load();
+    if (deadline <= 0) return 0;
+    return static_cast<int>((std::max)(0LL, deadline - epoch_seconds_now()));
+}
+
+void forget_speaker_level() {
+    invalidate_waiting_levels();
+    control_dispatcher().forget_speaker();
+}
+
+int safe_volume_step() {
+    return configured_safe_volume();
+}
+
+void publish_speaker_step(int step) {
+    g_knownStep.store(step);
+}
+
+int known_speaker_step() {
+    return g_knownStep.load();
 }
 
 }  // namespace wam

@@ -243,6 +243,14 @@ Settings load_settings() {
 // rather than atomic: connecting, sending and closing must not interleave.
 std::mutex g_controlMutex;
 SOCKET g_controlSocket = INVALID_SOCKET;
+// Mirrors the socket for the control panel, which must not wait on
+// g_controlMutex: a sleep command holds it while awaiting a reply.
+std::atomic<bool> g_controlConnected{false};
+// The channel of the current helper failed, as opposed to not being up yet.
+std::atomic<bool> g_controlLost{false};
+// WamOutput objects alive right now: foobar's slider belongs to this component
+// only while there is one.
+std::atomic<int> g_liveOutputs{0};
 // Distinguish "nothing is playing" from the short startup/teardown window in
 // which a helper exists but its loopback control socket does not. Falling back
 // to wambridge-control in the latter case would open a competing 55001 socket.
@@ -294,6 +302,12 @@ void close_control_socket_locked() {
     shutdown(g_controlSocket, SD_BOTH);
     closesocket(g_controlSocket);
     g_controlSocket = INVALID_SOCKET;
+    g_controlConnected.store(false);
+}
+
+void drop_control_socket_locked() {
+    close_control_socket_locked();
+    g_controlLost.store(true);
 }
 
 bool send_control_over_helper(const std::string& command) {
@@ -303,7 +317,7 @@ bool send_control_over_helper(const std::string& command) {
         g_controlSocket, command.c_str(), static_cast<int>(command.size()), 0
     );
     if (sent != static_cast<int>(command.size())) {
-        close_control_socket_locked();
+        drop_control_socket_locked();
         return false;
     }
     return true;
@@ -320,7 +334,7 @@ std::optional<bool> send_control_with_reply_over_helper(const std::string& comma
         g_controlSocket, command.c_str(), static_cast<int>(command.size()), 0
     );
     if (sent != static_cast<int>(command.size())) {
-        close_control_socket_locked();
+        drop_control_socket_locked();
         return std::optional<bool>{false};
     }
 
@@ -335,14 +349,14 @@ std::optional<bool> send_control_with_reply_over_helper(const std::string& comma
             0
         );
         if (received <= 0) {
-            close_control_socket_locked();
+            drop_control_socket_locked();
             return std::optional<bool>{false};
         }
         text.append(chunk.data(), static_cast<size_t>(received));
     }
     const auto newline = text.find('\n');
     if (newline == std::string::npos) {
-        close_control_socket_locked();
+        drop_control_socket_locked();
         return std::optional<bool>{false};
     }
     text.resize(newline);
@@ -400,6 +414,8 @@ bool open_control_socket(unsigned short port, const std::string& token) {
     std::lock_guard lock(g_controlMutex);
     close_control_socket_locked();
     g_controlSocket = handle;
+    g_controlConnected.store(true);
+    g_controlLost.store(false);
     return true;
 }
 
@@ -420,9 +436,11 @@ public:
         // unit and has to know whether moving the slider is its business.
         g_hardwareVolume.store(m_settings.hardwareVolume);
         g_volumeMax.store(m_settings.volumeMax);
+        g_liveOutputs.fetch_add(1);
     }
 
     ~WamOutput() {
+        g_liveOutputs.fetch_sub(1);
         // First, and before m_mutex: this is a real stop, and the control
         // socket is still open here - stop_child() below closes it. Sending
         // now tells the helper's release() to run immediately rather than
@@ -1379,6 +1397,12 @@ private:
             m_childStdin = stdinWrite;
             m_childStdout = stdoutRead;
         }
+        {
+            // Nothing left over from an earlier helper may pass for this one's.
+            std::lock_guard lock(g_controlMutex);
+            close_control_socket_locked();
+            g_controlLost.store(false);
+        }
         helper_active().store(true);
 
         // A helper process exists from here on, so from here on it is charged.
@@ -1447,9 +1471,22 @@ private:
                     // connection to `55001` while audio is streaming, which
                     // AGENTS.md calls out as able to starve the stream.
                     m_reportedStep = parsed_volume_step(line);
+                    if (generation_is_current(generation)) {
+                        wam::publish_speaker_step(m_reportedStep);
+                    }
                 } else if (line.rfind("WAMBRIDGE CONTROL_PORT ", 0) == 0) {
                     const bool connected =
                         connect_control_channel(line.substr(23), generation);
+                    // Announced but unreachable is a lost channel, not one
+                    // still coming: levels fall back to the control process.
+                    if (!connected && generation_is_current(generation)) {
+                        g_controlLost.store(true);
+                    }
+                    // Again: a level dropped during startup left it unknown.
+                    if (m_reportedStep >= 0 &&
+                        generation_is_current(generation)) {
+                        wam::publish_speaker_step(m_reportedStep);
+                    }
                     // Put the slider where the speaker actually ended up: the
                     // first helper of a session starts capped, and a slider
                     // still pointing at last night's level would jump there on
@@ -1874,6 +1911,24 @@ bool send_release_over_helper() {
 
 bool send_discard_over_helper() {
     return send_control_over_helper("discard\n");
+}
+
+HelperState helper_state() {
+    // First: a retired protocol thread can leave a socket behind after its
+    // helper is gone.
+    if (!helper_active().load()) return HelperState::idle;
+    if (g_controlConnected.load()) return HelperState::connected;
+    return g_controlLost.load() ? HelperState::lost : HelperState::starting;
+}
+
+void follow_panel_step(int step) {
+    if (g_liveOutputs.load() == 0 || !g_hardwareVolume.load()) return;
+    const int ceiling = g_volumeMax.load();
+    // Above the ceiling the slider would clamp, and write the ceiling back.
+    if (step < 0 || ceiling <= 0 || step > ceiling) return;
+    playback_control::get()->set_volume(
+        static_cast<float>(WamOutput::decibels_for_step(step, ceiling))
+    );
 }
 
 void note_speaker_step(int step) {
