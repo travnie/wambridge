@@ -9,6 +9,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
+from time import monotonic
 from typing import Protocol
 from urllib.parse import quote, urlsplit
 from urllib.request import ProxyHandler, build_opener
@@ -472,12 +473,15 @@ def get_volume(
 ) -> int:
     """Return the current speaker volume as a raw step, 0..30 on tested firmware."""
     # The reply slot may hold an unrelated broadcast. Its values are not a
-    # volume, a lone one included, so ask again.
+    # volume, a lone one included, so ask again - within the one timeout.
+    deadline = monotonic() + timeout
+    remaining = timeout
     for _ in range(VOLUME_READ_ATTEMPTS):
-        response = request(speaker_ip, "GetVolume", port=port, timeout=timeout)
-        if response.matched:
+        response = request(speaker_ip, "GetVolume", port=port, timeout=remaining)
+        remaining = deadline - monotonic()
+        if response.matched or remaining <= 0:
             break
-    else:
+    if not response.matched:
         raise WamApiError(
             f"Samsung WAM answered GetVolume with {response.method or 'no method'}"
         )
@@ -488,7 +492,9 @@ def get_volume(
         "volume_level",
         "level",
     )
-    if raw_volume is None and len(response.values) == 1:
+    # A lone value under another name counts only in a reply that says it is
+    # about volume; one without a method could be about anything.
+    if raw_volume is None and response.method and len(response.values) == 1:
         raw_volume = next(iter(response.values.values()))
     if raw_volume is None:
         raise WamApiError("Samsung WAM response did not contain a volume level")

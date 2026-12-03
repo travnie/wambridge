@@ -209,6 +209,26 @@ class SamsungCommandTests(TestCase):
         self.assertEqual(request_mock.call_count, 2)
 
     @patch("wambridge.samsung.request")
+    def test_ignores_a_lone_value_without_a_method(self, request_mock) -> None:
+        request_mock.return_value = WamResponse(
+            method=None, result="ok", body="", values={"sleeptime": "7"}
+        )
+
+        with self.assertRaisesRegex(WamApiError, "did not contain a volume"):
+            get_volume("10.0.0.118")
+
+    @patch("wambridge.samsung.monotonic", side_effect=[100.0, 105.5])
+    @patch("wambridge.samsung.request")
+    def test_retries_share_one_timeout(self, request_mock, _clock) -> None:
+        request_mock.return_value = WamResponse(
+            method="SleepTime", result="ok", body="", matched=False
+        )
+
+        with self.assertRaisesRegex(WamApiError, "answered GetVolume with"):
+            get_volume("10.0.0.118", timeout=5.0)
+        self.assertEqual(request_mock.call_count, 1)
+
+    @patch("wambridge.samsung.request")
     def test_gives_up_when_only_broadcasts_answer(self, request_mock) -> None:
         request_mock.return_value = WamResponse(
             method="SleepTime",
