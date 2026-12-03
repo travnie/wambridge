@@ -23,7 +23,7 @@ from .connections import (
     STANDBY_RELEASE_TIMEOUT,
     wait_until_released,
 )
-from .control_session import shared_session
+from .control_session import profile_session, shared_session
 from .profiles import ProfileError, ProfileStore, resolve_device
 from .samsung import (
     MAX_SLEEP_TIMER_SECONDS,
@@ -469,21 +469,15 @@ def set_safe_volume(
 def _one_connection(args: argparse.Namespace) -> AbstractContextManager[object]:
     """Share one control connection across the requests of a button press.
 
-    Opened for the address the action is expected to use, so that confirming
-    the saved speaker's identity rides it too. Discovery of a moved speaker
-    stays on plain requests. `status` is left out: it asks a command this
-    firmware answers with silence, which would only cost a second wait.
+    Opened for the address the action is expected to use. `status` is left out:
+    it asks a command this firmware answers with silence, which would only cost
+    a second wait.
     """
     if args.action == "status":
         return nullcontext()
     if args.speaker:
         return shared_session(args.speaker, args.port)
-    try:
-        profile = ProfileStore(args.config).get(args.device or "M5")
-    except (OSError, ProfileError, ValueError):
-        # `resolve_target` reports it.
-        return nullcontext()
-    return shared_session(profile.last_ip, profile.port)
+    return profile_session(args.config, args.device or "M5")
 
 
 def run(args: argparse.Namespace) -> list[str]:

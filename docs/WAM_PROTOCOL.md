@@ -95,6 +95,13 @@ With anything attached (a PCM session), with an unreadable table, and for any ot
 (discovery), requests stay plain. A broken or silent shared connection is dropped for the
 rest of the action.
 
+The PCM helper's startup requests share one such connection too, closed before the helper
+opens its persistent one: the probe, `GetVolume`, `SetVolume 0` and, for a saved device,
+identity `GetSpkName` + `GetDeviceId`. As plain requests those were five connections per start
+and seek. A discovery run without a saved device or address stays plain. For this check closing
+sockets of any process do not count as attached: on a seek the replaced helper's may still be in
+`FIN_WAIT`.
+
 ## URL/PCM playback
 
 The universal path is:

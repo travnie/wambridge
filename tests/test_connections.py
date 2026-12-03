@@ -120,3 +120,27 @@ class ConnectionCountTests(TestCase):
         after = attached_connections_to("127.0.0.1", own_pid=os.getpid())
 
         self.assertEqual(before - after, 1)
+
+    @skipUnless(sys.platform.startswith("win"), "socket table is a Windows API")
+    def test_unclosed_only_skips_closing_sockets_of_any_process(self) -> None:
+        # An address of its own, both ends, so no other program's connections
+        # can move the counts.
+        address = "127.0.77.1"
+        server = socket.socket()
+        self.addCleanup(server.close)
+        server.bind((address, 0))
+        server.listen(2)
+        client = socket.create_connection(
+            server.getsockname(), source_address=(address, 0)
+        )
+        accepted, _ = server.accept()
+        self.addCleanup(accepted.close)
+
+        before = attached_connections_to(address, unclosed_only=True)
+        client.close()
+        after = attached_connections_to(address, unclosed_only=True)
+
+        # The closer is in FIN_WAIT and no longer counts; the peer, in
+        # CLOSE_WAIT, has not let go and still does.
+        self.assertEqual((before, after), (2, 1))
+        self.assertEqual(attached_connections_to(address), 2)
