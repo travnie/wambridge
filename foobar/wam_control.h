@@ -92,8 +92,8 @@ enum class Command {
 // Exactly what the matching menu entry does.
 void run_command(Command command);
 
-// Counts stop actions from any entry point (menu, shortcut, panel). A level
-// chosen before one must not be sent after it.
+// Counts what voids a level chosen earlier: a stop from any entry point (menu,
+// shortcut, panel, sleep timer) or another speaker being configured.
 unsigned stop_count();
 
 // Arm the speaker's sleep timer for this long, 0 cancels. Independent of the

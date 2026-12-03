@@ -375,8 +375,8 @@ std::optional<long long> menu_sleep_deadline_impl() {
 // timer is active.
 constexpr long long kSleepTimerStopLeadSeconds = 2;
 
-// For every stop the plugin makes itself: a level chosen before it must not
-// follow it. Defined after the dispatcher.
+// For every stop the plugin makes itself, and a speaker change: a level chosen
+// before it must not follow it. Defined after the dispatcher.
 void invalidate_waiting_levels();
 
 class SleepTimerStopCallback : public main_thread_callback {
@@ -684,6 +684,15 @@ public:
             wam::publish_speaker_step(step);
         }
         m_cv.notify_one();
+    }
+
+    // Another speaker: results of actions already running belong to the old
+    // one, and so does the repeat filter.
+    void forget_speaker() {
+        std::lock_guard lock(m_mutex);
+        ++m_speaker;
+        m_lastSentVolume = -1;
+        wam::publish_speaker_step(-1);
     }
 
     void drop_pending_level() {
@@ -1005,6 +1014,7 @@ private:
         // Before the pending check: the waiting level may be the very one sent
         // just before this action moved the speaker away from it.
         if (movedByAction) m_lastSentVolume = -1;
+        if (m_actionSpeaker != m_speaker) return false;
         if (m_pendingVolume.has_value()) return false;
         wam::publish_speaker_step(step);
         return true;
@@ -1069,6 +1079,7 @@ private:
             {
                 std::unique_lock lock(m_mutex);
                 if (!next_action_locked(lock, action)) return;
+                m_actionSpeaker = m_speaker;
             }
             if (!run_action(action) && !action.seconds.has_value()) {
                 forget_level();
@@ -1081,6 +1092,8 @@ private:
     std::deque<ControlAction> m_queue;
     std::optional<int> m_pendingVolume;
     int m_lastSentVolume = -1;
+    unsigned m_speaker = 0;
+    unsigned m_actionSpeaker = 0;
     std::chrono::steady_clock::time_point m_lastVolumeSent{};
     std::thread m_worker;
     HANDLE m_process = nullptr;
@@ -1326,7 +1339,7 @@ int sleep_seconds_left() {
 
 void forget_speaker_level() {
     invalidate_waiting_levels();
-    publish_speaker_step(-1);
+    control_dispatcher().forget_speaker();
 }
 
 int safe_volume_step() {

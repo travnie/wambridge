@@ -69,6 +69,20 @@ class FoobarPanelSourceTests(TestCase):
                 source = (FOOBAR / name).read_text(encoding="utf-8")
                 self.assertIn("wam::forget_speaker_level();", source)
 
+    def test_a_voided_or_foreign_level_is_not_reused(self) -> None:
+        panel = PANEL.read_text(encoding="utf-8")
+        menu = MENU.read_text(encoding="utf-8")
+
+        self.assertIn(
+            "return m_pending >= 0 && m_pendingStops == wam::stop_count()", panel
+        )
+        self.assertIn("if (m_actionSpeaker != m_speaker) return false;", menu)
+
+    def test_zero_can_be_chosen_while_the_level_is_unknown(self) -> None:
+        panel = PANEL.read_text(encoding="utf-8")
+
+        self.assertIn("(position != 0 || current_step() >= 0)) {", panel)
+
     def test_a_waiting_level_does_not_outlive_idle(self) -> None:
         panel = PANEL.read_text(encoding="utf-8")
 

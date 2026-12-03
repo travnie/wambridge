@@ -552,9 +552,12 @@ private:
         m_dirty = true;
     }
 
-    // The level being shown: one still settling, else the last known one.
+    // The level being shown: one still settling and not voided since, else the
+    // last known one.
     int current_step() const {
-        return m_pending >= 0 ? m_pending : wam::known_speaker_step();
+        return m_pending >= 0 && m_pendingStops == wam::stop_count()
+            ? m_pending
+            : wam::known_speaker_step();
     }
 
     // Idle goes through wambridge-control and connected over the helper. In
@@ -676,7 +679,13 @@ private:
         m_dragging = code == TB_THUMBTRACK;
         const int position =
             static_cast<int>(SendMessageW(m_slider, TBM_GETPOS, 0, 0));
-        if (position == m_shownPosition) return;
+        // With the level unknown the thumb says nothing, so choosing zero is
+        // still a choice. Only zero: any other resting place could be louder
+        // than the speaker.
+        if (position == m_shownPosition &&
+            (position != 0 || current_step() >= 0)) {
+            return;
+        }
         m_shownPosition = position;
         apply_step(position);
     }
