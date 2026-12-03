@@ -50,6 +50,20 @@ class FoobarPanelSourceTests(TestCase):
         self.assertIn("if (wam::helper_state() == wam::HelperState::lost) {", panel)
         self.assertIn("cancel_pending();\n        wam::run_command(command);", panel)
 
+    def test_no_waiting_level_survives_a_stop_from_anywhere(self) -> None:
+        panel = PANEL.read_text(encoding="utf-8")
+        menu = MENU.read_text(encoding="utf-8")
+
+        self.assertIn("if (m_pendingStops != wam::stop_count()) {", panel)
+        self.assertIn("control_dispatcher().drop_pending_level();", menu)
+
+    def test_an_unreachable_control_channel_is_not_waited_for(self) -> None:
+        output = OUTPUT.read_text(encoding="utf-8")
+
+        self.assertIn(
+            "if (!connected && generation_is_current(generation)) {", output
+        )
+
     def test_louder_never_turns_a_speaker_down(self) -> None:
         panel = PANEL.read_text(encoding="utf-8")
 

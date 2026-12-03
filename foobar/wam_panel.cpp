@@ -225,7 +225,7 @@ private:
                 return 0;
             }
             if (wParam == kCommitTimer && m_pending >= 0) {
-                commit(m_pending);
+                commit_pending();
                 return 0;
             }
             break;
@@ -581,6 +581,7 @@ private:
         if (!accepts_levels(state)) return;
         if (state == wam::HelperState::idle) {
             m_pending = step;
+            m_pendingStops = wam::stop_count();
             SetTimer(m_window, kCommitTimer, kCommitDelayMs, nullptr);
             refresh(true);
             return;
@@ -591,6 +592,17 @@ private:
     void cancel_pending() {
         m_pending = -1;
         KillTimer(m_window, kCommitTimer);
+    }
+
+    void commit_pending() {
+        if (m_pending < 0) return;
+        // A stop from the menu or a shortcut overtook this level.
+        if (m_pendingStops != wam::stop_count()) {
+            cancel_pending();
+            refresh(true);
+            return;
+        }
+        commit(m_pending);
     }
 
     void commit(int step) {
@@ -611,7 +623,7 @@ private:
     void on_slider(int code) {
         if (code == TB_ENDTRACK) {
             m_dragging = false;
-            if (m_pending >= 0) commit(m_pending);
+            commit_pending();
             refresh(true);
             return;
         }
@@ -726,6 +738,7 @@ private:
     int m_step = -1;
     int m_shownPosition = 0;
     int m_pending = -1;
+    unsigned m_pendingStops = 0;
     int m_wheel = 0;
 };
 

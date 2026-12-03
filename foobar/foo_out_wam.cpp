@@ -1477,6 +1477,11 @@ private:
                 } else if (line.rfind("WAMBRIDGE CONTROL_PORT ", 0) == 0) {
                     const bool connected =
                         connect_control_channel(line.substr(23), generation);
+                    // Announced but unreachable is a lost channel, not one
+                    // still coming: levels fall back to the control process.
+                    if (!connected && generation_is_current(generation)) {
+                        g_controlLost.store(true);
+                    }
                     // Put the slider where the speaker actually ended up: the
                     // first helper of a session starts capped, and a slider
                     // still pointing at last night's level would jump there on

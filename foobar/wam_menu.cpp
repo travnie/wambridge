@@ -609,6 +609,7 @@ constexpr auto kVolumeRepeatWindow = std::chrono::seconds(2);
 
 // -1 until something reports or sets a level.
 std::atomic<int> g_knownStep{-1};
+std::atomic<unsigned> g_stopCount{0};
 
 struct ControlAction {
     std::wstring name;
@@ -674,6 +675,11 @@ public:
             wam::publish_speaker_step(step);
         }
         m_cv.notify_one();
+    }
+
+    void drop_pending_level() {
+        std::lock_guard lock(m_mutex);
+        m_pendingVolume.reset();
     }
 
     void shutdown() {
@@ -1100,6 +1106,9 @@ void execute_menu_item(size_t index) {
         static_api_ptr_t<playback_control> control;
         control->stop();
         stop_share_helper();
+        // A level still waiting would land after the stop and undo it.
+        g_stopCount.fetch_add(1);
+        control_dispatcher().drop_pending_level();
     }
     control_dispatcher().enqueue(item.action);
 }
@@ -1289,6 +1298,10 @@ void run_command(Command command) {
     for (size_t index = 0; index < kMenuItems.size(); ++index) {
         if (kMenuItems[index].guid == guid) execute_menu_item(index);
     }
+}
+
+unsigned stop_count() {
+    return g_stopCount.load();
 }
 
 int safe_volume_step() {

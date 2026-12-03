@@ -94,6 +94,10 @@ enum class Command {
 // Exactly what the matching menu entry does.
 void run_command(Command command);
 
+// Counts stop actions from any entry point (menu, shortcut, panel). A level
+// chosen before one must not be sent after it.
+unsigned stop_count();
+
 // The raw level "Volume to safe level" would set.
 int safe_volume_step();
 
