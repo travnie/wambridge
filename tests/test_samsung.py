@@ -217,7 +217,7 @@ class SamsungCommandTests(TestCase):
         with self.assertRaisesRegex(WamApiError, "did not contain a volume"):
             get_volume("10.0.0.118")
 
-    @patch("wambridge.samsung.monotonic", side_effect=[100.0, 105.5])
+    @patch("wambridge.samsung.monotonic", side_effect=[100.0, 102.0, 105.5])
     @patch("wambridge.samsung.request")
     def test_retries_share_one_timeout(self, request_mock, _clock) -> None:
         request_mock.return_value = WamResponse(
@@ -226,7 +226,10 @@ class SamsungCommandTests(TestCase):
 
         with self.assertRaisesRegex(WamApiError, "answered GetVolume with"):
             get_volume("10.0.0.118", timeout=5.0)
-        self.assertEqual(request_mock.call_count, 1)
+        self.assertEqual(
+            [call.kwargs["timeout"] for call in request_mock.call_args_list],
+            [5.0, 3.0],
+        )
 
     @patch("wambridge.samsung.request")
     def test_gives_up_when_only_broadcasts_answer(self, request_mock) -> None:
