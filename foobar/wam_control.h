@@ -78,4 +78,39 @@ bool send_discard_over_helper();
 // reach the speaker's own level and foobar's slider means something else.
 void note_speaker_step(int step);
 
+// The rest serves the control panel (wam_panel.cpp). All main thread unless
+// noted otherwise.
+
+// In the order of the Playback -> WAM Bridge menu entries.
+enum class Command {
+    emergency_stop,
+    stop_and_mute,
+    start_sleep_timer,
+    cancel_sleep_timer,
+    volume_up,
+    volume_down,
+    safe_volume,
+};
+
+// Exactly what the matching menu entry does.
+void run_command(Command command);
+
+// The raw level "Volume to safe level" would set.
+int safe_volume_step();
+
+// Last speaker level this component set or was told about, -1 when unknown.
+// Display only: a change made on the speaker itself is not seen. Any thread.
+void publish_speaker_step(int step);
+int known_speaker_step();
+
+// idle: no PCM helper. starting: a helper without its control channel yet.
+// connected: levels travel over the helper. Reads local state only.
+enum class HelperState { idle, starting, connected };
+HelperState helper_state();
+
+// Put foobar's slider on a level set from the panel. Does nothing unless a WAM
+// output is alive with the slider routed - otherwise that slider is the volume
+// of whatever other output is selected.
+void follow_panel_step(int step);
+
 }  // namespace wam

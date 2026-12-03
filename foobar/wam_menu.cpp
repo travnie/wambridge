@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <cstddef>
@@ -602,6 +603,12 @@ void start_share_helper(const std::wstring& mediaPath) {
 // spawn a control helper per pixel and flood the shared 55001 port, so the
 // dispatcher keeps only the newest pending level and spaces sends out.
 constexpr auto kVolumeSendInterval = std::chrono::milliseconds(250);
+// Repeats of one level are dropped only this long: the speaker can be moved by
+// other means, after which asking for the same level again is a real request.
+constexpr auto kVolumeRepeatWindow = std::chrono::seconds(2);
+
+// -1 until something reports or sets a level.
+std::atomic<int> g_knownStep{-1};
 
 struct ControlAction {
     std::wstring name;
@@ -707,7 +714,7 @@ private:
         const ControlAction& action,
         DWORD exitCode,
         const std::string& output
-    ) const {
+    ) {
         const auto compact = compact_output(output);
         const auto label = action_label(action.name);
         if (exitCode == 0) {
@@ -730,6 +737,8 @@ private:
             }
             return;
         }
+
+        if (!action.seconds.has_value()) forget_level();
 
         // Only %u and %s: console::printf is pfc's formatter and prints the
         // length modifiers in %lu and %llu literally, dropping the value.
@@ -944,8 +953,27 @@ private:
             // that back is what keeps the slider from disagreeing with the
             // speaker after a menu press.
             const int step = reported_volume(output);
-            if (step >= 0) wam::note_speaker_step(step);
+            // A newer level is already waiting: reporting this older one would
+            // move the sliders back, and a routed slider would then replace the
+            // waiting level with it.
+            if (step >= 0 && !volume_pending()) {
+                wam::publish_speaker_step(step);
+                wam::note_speaker_step(step);
+            }
         }
+    }
+
+    // After a failed action neither the repeat filter nor the panel may go on
+    // treating the last level as applied.
+    void forget_level() {
+        std::lock_guard lock(m_mutex);
+        m_lastSentVolume = -1;
+        if (!m_pendingVolume.has_value()) wam::publish_speaker_step(-1);
+    }
+
+    bool volume_pending() {
+        std::lock_guard lock(m_mutex);
+        return m_pendingVolume.has_value();
     }
 
     // "volume=<n>" out of the control helper's own output, or -1 when the
@@ -990,7 +1018,10 @@ private:
             m_pendingVolume.reset();
             // The slider passes through levels that map to a step already set;
             // re-sending them would spend the control port on nothing.
-            if (step == m_lastSentVolume) continue;
+            if (step == m_lastSentVolume &&
+                now - m_lastVolumeSent < kVolumeRepeatWindow) {
+                continue;
+            }
             m_lastSentVolume = step;
             m_lastVolumeSent = now;
             out = ControlAction{L"set-volume", step, std::nullopt};
@@ -1025,6 +1056,33 @@ ControlDispatcher& control_dispatcher() {
     return dispatcher;
 }
 
+void execute_menu_item(size_t index) {
+    if (index >= kMenuItems.size()) return;
+    const auto& item = kMenuItems[index];
+    if (std::wcscmp(item.action, L"start-sleep-timer") == 0) {
+        const int seconds = configured_sleep_after_stop();
+        if (seconds <= 0) {
+            console::printf(
+                "%s: sleep timer is disabled; set sleep_after_stop in WAM Bridge preferences",
+                kComponentName
+            );
+            return;
+        }
+        control_dispatcher().enqueue_sleep_timer(seconds);
+        return;
+    }
+    if (std::wcscmp(item.action, L"cancel-sleep-timer") == 0) {
+        control_dispatcher().enqueue_sleep_timer(0);
+        return;
+    }
+    if (item.stopsFoobar) {
+        static_api_ptr_t<playback_control> control;
+        control->stop();
+        stop_share_helper();
+    }
+    control_dispatcher().enqueue(item.action);
+}
+
 class WamMenuCommands : public mainmenu_commands {
 public:
     t_uint32 get_command_count() override {
@@ -1054,30 +1112,7 @@ public:
         t_uint32 index,
         service_ptr_t<service_base>
     ) override {
-        if (index >= kMenuItems.size()) return;
-        const auto& item = kMenuItems[index];
-        if (std::wcscmp(item.action, L"start-sleep-timer") == 0) {
-            const int seconds = configured_sleep_after_stop();
-            if (seconds <= 0) {
-                console::printf(
-                    "%s: sleep timer is disabled; set sleep_after_stop in WAM Bridge preferences",
-                    kComponentName
-                );
-                return;
-            }
-            control_dispatcher().enqueue_sleep_timer(seconds);
-            return;
-        }
-        if (std::wcscmp(item.action, L"cancel-sleep-timer") == 0) {
-            control_dispatcher().enqueue_sleep_timer(0);
-            return;
-        }
-        if (item.stopsFoobar) {
-            static_api_ptr_t<playback_control> control;
-            control->stop();
-            stop_share_helper();
-        }
-        control_dispatcher().enqueue(item.action);
+        execute_menu_item(index);
     }
 
     bool get_display(
@@ -1215,9 +1250,28 @@ bool menu_sleep_timer_active() {
 }
 
 void request_volume_step(int step) {
-    control_dispatcher().request_volume(
-        std::max(0, std::min(kMaximumRawVolume, step))
+    const int level = std::max(0, std::min(kMaximumRawVolume, step));
+    publish_speaker_step(level);
+    control_dispatcher().request_volume(level);
+}
+
+void run_command(Command command) {
+    static_assert(
+        static_cast<size_t>(Command::safe_volume) + 1 == kMenuItems.size()
     );
+    execute_menu_item(static_cast<size_t>(command));
+}
+
+int safe_volume_step() {
+    return configured_safe_volume();
+}
+
+void publish_speaker_step(int step) {
+    g_knownStep.store(step);
+}
+
+int known_speaker_step() {
+    return g_knownStep.load();
 }
 
 }  // namespace wam

@@ -104,7 +104,9 @@ class FoobarMenuSourceTests(TestCase):
         self.assertIn("kVolumeSendInterval", source)
         self.assertIn("m_cv.wait_until(lock, ready);", source)
         # A level equal to the last one sent must not spend the control port.
-        self.assertIn("if (step == m_lastSentVolume) continue;", source)
+        self.assertIn("if (step == m_lastSentVolume &&", source)
+        # ...but only briefly: the speaker can be moved by other means.
+        self.assertIn("now - m_lastVolumeSent < kVolumeRepeatWindow", source)
 
     def test_menu_actions_outrank_slider_levels(self) -> None:
         # Emergency stop must not wait behind a drag, and a stale level is

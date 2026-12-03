@@ -1,0 +1,61 @@
+from pathlib import Path
+from unittest import TestCase
+
+FOOBAR = Path(__file__).parents[1] / "foobar"
+PANEL = FOOBAR / "wam_panel.cpp"
+MENU = FOOBAR / "wam_menu.cpp"
+OUTPUT = FOOBAR / "foo_out_wam.cpp"
+PROJECT = FOOBAR / "foo_out_wam.vcxproj"
+
+
+class FoobarPanelSourceTests(TestCase):
+    def test_panel_is_built_and_registered(self) -> None:
+        panel = PANEL.read_text(encoding="utf-8")
+
+        self.assertIn("service_factory_single_t<WamPanelElement>", panel)
+        self.assertIn('out = "WAM Bridge";', panel)
+        project = PROJECT.read_text(encoding="utf-8")
+        self.assertIn('<ClCompile Include="wam_panel.cpp" />', project)
+        self.assertIn("comctl32.lib", project)
+
+    def test_panel_never_reaches_the_speaker_on_its_own(self) -> None:
+        # A second connection to 55001 can starve a playing stream, and the
+        # panel refreshes on a timer.
+        panel = PANEL.read_text(encoding="utf-8")
+
+        for forbidden in ("socket(", "CreateProcess", "winsock"):
+            self.assertNotIn(forbidden, panel)
+        self.assertIn("wam::request_volume_step(step);", panel)
+        self.assertIn("wam::run_command(", panel)
+
+    def test_levels_are_locked_out_while_a_helper_is_starting(self) -> None:
+        panel = PANEL.read_text(encoding="utf-8")
+
+        self.assertIn(
+            "if (wam::helper_state() == wam::HelperState::starting) return;",
+            panel,
+        )
+
+    def test_menu_and_panel_share_one_execution_path(self) -> None:
+        menu = MENU.read_text(encoding="utf-8")
+
+        self.assertIn("execute_menu_item(index);", menu)
+        self.assertIn("execute_menu_item(static_cast<size_t>(command));", menu)
+        self.assertIn(
+            "static_cast<size_t>(Command::safe_volume) + 1 == kMenuItems.size()",
+            menu,
+        )
+
+    def test_foobar_slider_is_only_moved_while_a_wam_output_exists(self) -> None:
+        # With another output selected that slider is the PC's volume.
+        output = OUTPUT.read_text(encoding="utf-8")
+
+        self.assertIn(
+            "if (g_liveOutputs.load() == 0 || !g_hardwareVolume.load()) return;",
+            output,
+        )
+
+    def test_an_older_report_does_not_override_a_waiting_level(self) -> None:
+        menu = MENU.read_text(encoding="utf-8")
+
+        self.assertIn("if (step >= 0 && !volume_pending()) {", menu)

@@ -243,6 +243,12 @@ Settings load_settings() {
 // rather than atomic: connecting, sending and closing must not interleave.
 std::mutex g_controlMutex;
 SOCKET g_controlSocket = INVALID_SOCKET;
+// Mirrors the socket for the control panel, which must not wait on
+// g_controlMutex: a sleep command holds it while awaiting a reply.
+std::atomic<bool> g_controlConnected{false};
+// WamOutput objects alive right now: foobar's slider belongs to this component
+// only while there is one.
+std::atomic<int> g_liveOutputs{0};
 // Distinguish "nothing is playing" from the short startup/teardown window in
 // which a helper exists but its loopback control socket does not. Falling back
 // to wambridge-control in the latter case would open a competing 55001 socket.
@@ -294,6 +300,7 @@ void close_control_socket_locked() {
     shutdown(g_controlSocket, SD_BOTH);
     closesocket(g_controlSocket);
     g_controlSocket = INVALID_SOCKET;
+    g_controlConnected.store(false);
 }
 
 bool send_control_over_helper(const std::string& command) {
@@ -400,6 +407,7 @@ bool open_control_socket(unsigned short port, const std::string& token) {
     std::lock_guard lock(g_controlMutex);
     close_control_socket_locked();
     g_controlSocket = handle;
+    g_controlConnected.store(true);
     return true;
 }
 
@@ -420,9 +428,11 @@ public:
         // unit and has to know whether moving the slider is its business.
         g_hardwareVolume.store(m_settings.hardwareVolume);
         g_volumeMax.store(m_settings.volumeMax);
+        g_liveOutputs.fetch_add(1);
     }
 
     ~WamOutput() {
+        g_liveOutputs.fetch_sub(1);
         // First, and before m_mutex: this is a real stop, and the control
         // socket is still open here - stop_child() below closes it. Sending
         // now tells the helper's release() to run immediately rather than
@@ -1447,6 +1457,9 @@ private:
                     // connection to `55001` while audio is streaming, which
                     // AGENTS.md calls out as able to starve the stream.
                     m_reportedStep = parsed_volume_step(line);
+                    if (generation_is_current(generation)) {
+                        wam::publish_speaker_step(m_reportedStep);
+                    }
                 } else if (line.rfind("WAMBRIDGE CONTROL_PORT ", 0) == 0) {
                     const bool connected =
                         connect_control_channel(line.substr(23), generation);
@@ -1874,6 +1887,21 @@ bool send_release_over_helper() {
 
 bool send_discard_over_helper() {
     return send_control_over_helper("discard\n");
+}
+
+HelperState helper_state() {
+    if (g_controlConnected.load()) return HelperState::connected;
+    return helper_active().load() ? HelperState::starting : HelperState::idle;
+}
+
+void follow_panel_step(int step) {
+    if (g_liveOutputs.load() == 0 || !g_hardwareVolume.load()) return;
+    const int ceiling = g_volumeMax.load();
+    // Above the ceiling the slider would clamp, and write the ceiling back.
+    if (step < 0 || ceiling <= 0 || step > ceiling) return;
+    playback_control::get()->set_volume(
+        static_cast<float>(WamOutput::decibels_for_step(step, ceiling))
+    );
 }
 
 void note_speaker_step(int step) {

@@ -92,6 +92,26 @@ the foobar console. `Start sleep timer` uses the existing `sleep_after_stop` pre
 delay; when playback is active it is routed through the running PCM helper instead of opening a
 second control connection. `Cancel sleep timer` clears the pending timer.
 
+### Control panel
+
+The component also registers a Default UI element, **WAM Bridge**: a speaker volume slider
+(raw steps `0..volume_max`), `-` / `+`, safe level, stop & mute, emergency stop and the sleep
+timer. Add it with `View -> Layout -> Enable layout editing`, then right-click a tab strip or a
+panel and add or replace with **WAM Bridge**. A short panel collapses into a single strip; the
+mouse wheel moves one step.
+
+- The slider talks to the speaker whether or not `hardware_volume` is on. During playback levels
+  travel over the running helper; while idle each change starts `wambridge-control`.
+- The level shows `–` until the component has set or been told one. Changes made on the speaker
+  itself or from another app are not shown.
+- While a helper is starting the level controls are disabled.
+- With `hardware_volume=1`, foobar's slider follows the panel during playback. Set while idle, the
+  panel level is replaced by foobar's slider at the next start.
+
+Without the panel, every menu command above can be bound under
+`Preferences -> Keyboard Shortcuts` (optionally as a global hotkey) or added as a toolbar button
+via the toolbar's `Customize Buttons...`.
+
 ## Component updates
 
 Open `Preferences -> Playback -> Output -> WAM Bridge` and click
