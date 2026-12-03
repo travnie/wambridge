@@ -17,6 +17,10 @@ namespace wam {
 // pending ones are dropped rather than queued.
 void request_volume_step(int step);
 
+// The same for foobar's routed slider, whose level the next helper launch
+// carries anyway: never sent by a standalone process while no helper exists.
+void request_routed_volume_step(int step);
+
 // Deliver a level over the running helper's control channel, returning false
 // when there is no helper to deliver it through.
 //

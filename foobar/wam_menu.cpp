@@ -624,6 +624,8 @@ struct ControlAction {
     std::wstring name;
     std::optional<int> level;
     std::optional<int> seconds;
+    // A level from foobar's routed slider.
+    bool routed = false;
 };
 
 std::string action_label(const std::wstring& action) {
@@ -674,11 +676,12 @@ public:
 
     // Replaces any level that has not been sent yet. Deliberately silent: one
     // console line per slider position would be thousands during a drag.
-    void request_volume(int step) {
+    void request_volume(int step, bool routed) {
         {
             std::lock_guard lock(m_mutex);
             if (m_shutdown) return;
             m_pendingVolume = step;
+            m_pendingRouted = routed;
             // Under the same lock as the queueing, so that an older result
             // cannot be published in between.
             wam::publish_speaker_step(step);
@@ -824,6 +827,10 @@ private:
                 state == wam::HelperState::connected) {
                 return false;
             }
+            // A routed level queued while a helper existed, which is gone now.
+            // The next launch carries the slider, capped for a first start; a
+            // process here would race it without the cap.
+            if (action.routed && state == wam::HelperState::idle) return false;
         }
 
         SECURITY_ATTRIBUTES security{};
@@ -1068,7 +1075,7 @@ private:
             }
             m_lastSentVolume = step;
             m_lastVolumeSent = now;
-            out = ControlAction{L"set-volume", step, std::nullopt};
+            out = ControlAction{L"set-volume", step, std::nullopt, m_pendingRouted};
             return true;
         }
     }
@@ -1091,6 +1098,7 @@ private:
     std::condition_variable m_cv;
     std::deque<ControlAction> m_queue;
     std::optional<int> m_pendingVolume;
+    bool m_pendingRouted = false;
     int m_lastSentVolume = -1;
     unsigned m_speaker = 0;
     unsigned m_actionSpeaker = 0;
@@ -1306,7 +1314,16 @@ bool menu_sleep_timer_active() {
 
 void request_volume_step(int step) {
     control_dispatcher().request_volume(
-        std::max(0, std::min(kMaximumRawVolume, step))
+        std::max(0, std::min(kMaximumRawVolume, step)),
+        false
+    );
+}
+
+/// Routed-slider variant of request_volume_step, see wam_control.h.
+void request_routed_volume_step(int step) {
+    control_dispatcher().request_volume(
+        std::max(0, std::min(kMaximumRawVolume, step)),
+        true
     );
 }
 
