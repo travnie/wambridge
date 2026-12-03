@@ -100,7 +100,13 @@ opens its persistent one: the probe, `GetVolume`, `SetVolume 0` and, for a saved
 identity `GetSpkName` + `GetDeviceId`. As plain requests those were five connections per start
 and seek. A discovery run without a saved device or address stays plain. For this check closing
 sockets of any process do not count as attached: on a seek the replaced helper's may still be in
-`FIN_WAIT`.
+`FIN_WAIT`. Measured through foobar on the M5 (2026-12-03) by polling the socket table, so
+counts are lower bounds: the #305 build, with plain startup requests, showed 5-6 new sockets
+per cold start and seek
+([baseline](https://github.com/travnie/wambridge/pull/305#issuecomment-7385979311)); the #307
+build showed 2 per cold start, seek and track change
+([gate run](https://github.com/travnie/wambridge/pull/307#issuecomment-7386478971)), with no
+clear change in time to `PLAYING`.
 
 ## URL/PCM playback
 

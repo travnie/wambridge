@@ -18,6 +18,8 @@ rationale, not a parallel user manual.
 - Serialized `Playback -> WAM Bridge` control commands. The maintained menu
   labels and usage are listed in the [user guide](../foobar/README.md#wam-controls).
 - Serialized control-helper queue with output reported in the foobar console.
+- Default UI element **WAM Bridge** (`wam_panel.cpp`): speaker volume slider and steps,
+  stop actions and sleep presets; see the [user guide](../foobar/README.md#control-panel).
 - Restart and cleanup paths for format change, seek, stop and helper failure.
 - Track context menu: `Send to WAM (Share)` launches the bundled `wambridge-share.exe`
   outside the PCM output path. Hardware testing of the *foobar context-menu handoff*
@@ -27,7 +29,6 @@ rationale, not a parallel user manual.
 
 - Discovery and connection test UI.
 - TuneIn/radio submenu.
-- Dockable panel.
 - Native foobar pause/seek/progress on finite share/DLNA playback. The shipped
   Share context-menu command is a separate helper, not a second output device.
 
@@ -79,6 +80,11 @@ Optional keys and overrides:
   1500/1000/500/0 found no starvation. At 0, the 2.0 s capacity stayed 1.83-2.00 s full
   for three minutes and `free` stayed in 0-167 ms; higher values add almost the same
   amount of delay as queue. The remaining 2.0 s floor has not been tested lower,
+- `hardware_volume` or `WAMBRIDGE_HARDWARE_VOLUME`, default off. Routes foobar's volume
+  slider to the speaker: -60..0 dB maps linearly onto raw steps `0..volume_max`; -60 dB
+  and below is `0`, anything above is at least `1`,
+- `volume_max` or `WAMBRIDGE_VOLUME_MAX`, `1..30`, default `10`: the raw step at the top
+  of the routed slider and, with routing on, of the control panel,
 - `start_volume_max` or `WAMBRIDGE_START_VOLUME_MAX`, the highest raw step the **first**
   helper of a playback session may start at, `0..30`, default `3`, `0` disables. Not a
   volume limit — the slider governs everything after the start. See the section below for
@@ -331,7 +337,7 @@ above records the parser behavior and transport-specific caveats.
 
 ## Later UI
 
-Radio/TuneIn controls and a dockable panel should reuse the same dispatcher and settings.
+Radio/TuneIn controls should reuse the same dispatcher and settings.
 Native TuneIn can continue without the PC; proxied stations require the PC and local HTTP
 bridge. Label that difference clearly.
 

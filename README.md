@@ -59,10 +59,10 @@ a median 1.00x with every sample between 0.9x and 1.1x, seek, pause and resume,
 an unattended transition into the next track, internet radio across a 44.1 to
 48 kHz switch, and a clean shutdown leaving no FFmpeg or helper behind.
 
-A later full-track M5 recheck on 2026-10-21 did **not** reproduce that stability
-on the then-current connection. The older successful run remains historical evidence;
-see the [physical M5 status](foobar/README.md#physical-m5-checklist) for the newer
-failed baseline and what still needs validation.
+A full-track M5 recheck on 2026-10-21 did **not** reproduce that stability on the
+then-current connection. Runs on 2026-11-22 and 2026-12-03 were back at wall-clock pace
+on instruments, without explaining those stalls; see the
+[physical M5 status](foobar/README.md#physical-m5-checklist).
 
 What works:
 
@@ -72,7 +72,8 @@ What works:
   Quick Settings tile and widgets, plus native TuneIn browsing with artwork and speaker-side
   playback controls.
 - foobar2000 2.x x64 output: `f32le → FFmpeg FLAC → local HTTP → speaker`.
-- `Playback → WAM Bridge` with emergency stop, standby and raw volume steps.
+- `Playback → WAM Bridge` with emergency stop, Stop & mute, sleep timer and raw volume
+  steps, plus a [control panel](foobar/README.md#control-panel) with a speaker volume slider.
 - Configuration through `%LOCALAPPDATA%\WAMBridge\foobar.ini`.
 
 ### The one limitation worth knowing before you install
@@ -85,7 +86,9 @@ rather than a claim about current stock behavior.
 
 The 2026-08-02 full-track run showed wall-clock playback and a stable seekbar, but
 the 2026-10-21 baseline recheck did not reproduce that result (249-second tracks
-took 305–310 seconds with stalls). Current full-track reliability is unverified.
+took 305–310 seconds with stalls). Runs on 2026-11-22 and
+2026-12-03 kept pace, but the cause is unknown, so long-term full-track reliability
+is not established.
 **Pause/resume use the speaker's raw-volume command on the existing `55001` connection**
 (hardware-validated on 2026-08-28), with paced PCM silence as fallback.
 With `hardware_volume=1`, the volume slider also routes to the speaker.
