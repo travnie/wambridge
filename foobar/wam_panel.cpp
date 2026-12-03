@@ -595,6 +595,12 @@ private:
 
     void commit(int step) {
         cancel_pending();
+        // The channel can fail while a level settles. A starting helper is
+        // fine: the dispatcher holds the level until its channel is up.
+        if (wam::helper_state() == wam::HelperState::lost) {
+            refresh(true);
+            return;
+        }
         // With hardware_volume on, foobar's slider is what the next helper
         // restart restores, so it has to follow.
         wam::follow_panel_step(step);

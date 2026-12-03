@@ -42,10 +42,12 @@ class FoobarPanelSourceTests(TestCase):
         )
         self.assertIn("defer_volume(*action.level);", menu)
 
-    def test_idle_levels_settle_before_they_are_sent(self) -> None:
+    def test_idle_levels_commit_by_timer_and_stops_cancel_them(self) -> None:
         panel = PANEL.read_text(encoding="utf-8")
 
         self.assertIn("SetTimer(m_window, kCommitTimer", panel)
+        self.assertIn("if (wParam == kCommitTimer && m_pending >= 0) {", panel)
+        self.assertIn("if (wam::helper_state() == wam::HelperState::lost) {", panel)
         self.assertIn("cancel_pending();\n        wam::run_command(command);", panel)
 
     def test_louder_never_turns_a_speaker_down(self) -> None:

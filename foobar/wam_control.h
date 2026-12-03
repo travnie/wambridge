@@ -103,8 +103,8 @@ void publish_speaker_step(int step);
 int known_speaker_step();
 
 // idle: no PCM helper. starting: a helper without its control channel yet.
-// connected: levels travel over the helper. lost: a send over the channel
-// failed and the helper is still there. Reads local state only.
+// connected: levels travel over the helper. lost: a send or reply over the
+// channel failed and the helper is still there. Reads local state only.
 enum class HelperState { idle, starting, connected, lost };
 HelperState helper_state();
 

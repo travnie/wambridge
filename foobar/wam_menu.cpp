@@ -981,8 +981,10 @@ private:
     // that moved the speaker by itself makes the repeat filter stale.
     bool settle_level(int step, bool movedByAction) {
         std::lock_guard lock(m_mutex);
-        if (m_pendingVolume.has_value()) return false;
+        // Before the pending check: the waiting level may be the very one sent
+        // just before this action moved the speaker away from it.
         if (movedByAction) m_lastSentVolume = -1;
+        if (m_pendingVolume.has_value()) return false;
         wam::publish_speaker_step(step);
         return true;
     }
