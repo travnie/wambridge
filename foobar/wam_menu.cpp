@@ -669,6 +669,9 @@ public:
             std::lock_guard lock(m_mutex);
             if (m_shutdown) return;
             m_pendingVolume = step;
+            // Under the same lock as the queueing, so that an older result
+            // cannot be published in between.
+            wam::publish_speaker_step(step);
         }
         m_cv.notify_one();
     }
@@ -714,7 +717,7 @@ private:
         const ControlAction& action,
         DWORD exitCode,
         const std::string& output
-    ) {
+    ) const {
         const auto compact = compact_output(output);
         const auto label = action_label(action.name);
         if (exitCode == 0) {
@@ -738,8 +741,6 @@ private:
             return;
         }
 
-        if (!action.seconds.has_value()) forget_level();
-
         // Only %u and %s: console::printf is pfc's formatter and prints the
         // length modifiers in %lu and %llu literally, dropping the value.
         if (compact.empty()) {
@@ -760,7 +761,8 @@ private:
         }
     }
 
-    void run_action(const ControlAction& action) {
+    // False when the action was meant to run and did not succeed.
+    bool run_action(const ControlAction& action) {
         // The helper already holds a connection to the speaker's control port.
         // Spawning a process to open a second one is what made this whole
         // approach unsafe during playback, so it is now the fallback for when
@@ -781,12 +783,17 @@ private:
                         kComponentName
                     );
                 }
-                return;
+                return true;
             }
         }
-        if (action.level.has_value() &&
-            wam::send_volume_over_helper(*action.level)) {
-            return;
+        if (action.level.has_value()) {
+            if (wam::send_volume_over_helper(*action.level)) return true;
+            // A helper still starting will have its channel shortly. A process
+            // now would be a second connection beside its own.
+            if (wam::helper_state() == wam::HelperState::starting) {
+                defer_volume(*action.level);
+                return true;
+            }
         }
 
         SECURITY_ATTRIBUTES security{};
@@ -814,7 +821,7 @@ private:
                 kComponentName,
                 static_cast<unsigned>(GetLastError())
             );
-            return;
+            return false;
         }
         SetHandleInformation(outputRead, HANDLE_FLAG_INHERIT, 0);
 
@@ -836,7 +843,7 @@ private:
                 "%s: could not prepare control-helper handle inheritance",
                 kComponentName
             );
-            return;
+            return false;
         }
 
         std::vector<std::byte> attributeStorage(attributeListSize);
@@ -856,7 +863,7 @@ private:
                 "%s: could not initialize control-helper handle inheritance",
                 kComponentName
             );
-            return;
+            return false;
         }
 
         HANDLE inheritedHandles[] = {nullInput, outputWrite};
@@ -877,7 +884,7 @@ private:
                 "%s: could not restrict control-helper handles",
                 kComponentName
             );
-            return;
+            return false;
         }
 
         const auto helper = control_helper_path();
@@ -909,7 +916,7 @@ private:
                 kComponentName,
                 static_cast<unsigned>(GetLastError())
             );
-            return;
+            return false;
         }
         close_handle(process.hThread);
 
@@ -953,14 +960,11 @@ private:
             // that back is what keeps the slider from disagreeing with the
             // speaker after a menu press.
             const int step = reported_volume(output);
-            // A newer level is already waiting: reporting this older one would
-            // move the sliders back, and a routed slider would then replace the
-            // waiting level with it.
-            if (step >= 0 && !volume_pending()) {
-                wam::publish_speaker_step(step);
+            if (step >= 0 && settle_level(step, !action.level.has_value())) {
                 wam::note_speaker_step(step);
             }
         }
+        return shuttingDown || exitCode == 0;
     }
 
     // After a failed action neither the repeat filter nor the panel may go on
@@ -971,9 +975,22 @@ private:
         if (!m_pendingVolume.has_value()) wam::publish_speaker_step(-1);
     }
 
-    bool volume_pending() {
+    // Takes in the level a finished action reported. False when a newer one is
+    // already waiting: reporting the older would move the sliders back, and a
+    // routed slider would then replace the waiting level with it. An action
+    // that moved the speaker by itself makes the repeat filter stale.
+    bool settle_level(int step, bool movedByAction) {
         std::lock_guard lock(m_mutex);
-        return m_pendingVolume.has_value();
+        if (m_pendingVolume.has_value()) return false;
+        if (movedByAction) m_lastSentVolume = -1;
+        wam::publish_speaker_step(step);
+        return true;
+    }
+
+    void defer_volume(int step) {
+        std::lock_guard lock(m_mutex);
+        if (!m_pendingVolume.has_value()) m_pendingVolume = step;
+        m_lastSentVolume = -1;
     }
 
     // "volume=<n>" out of the control helper's own output, or -1 when the
@@ -1036,7 +1053,9 @@ private:
                 std::unique_lock lock(m_mutex);
                 if (!next_action_locked(lock, action)) return;
             }
-            run_action(action);
+            if (!run_action(action) && !action.seconds.has_value()) {
+                forget_level();
+            }
         }
     }
 
@@ -1250,16 +1269,24 @@ bool menu_sleep_timer_active() {
 }
 
 void request_volume_step(int step) {
-    const int level = std::max(0, std::min(kMaximumRawVolume, step));
-    publish_speaker_step(level);
-    control_dispatcher().request_volume(level);
+    control_dispatcher().request_volume(
+        std::max(0, std::min(kMaximumRawVolume, step))
+    );
 }
 
 void run_command(Command command) {
-    static_assert(
-        static_cast<size_t>(Command::safe_volume) + 1 == kMenuItems.size()
-    );
-    execute_menu_item(static_cast<size_t>(command));
+    GUID guid = pfc::guid_null;
+    switch (command) {
+    case Command::emergency_stop: guid = kEmergencyStopGuid; break;
+    case Command::stop_and_mute: guid = kStandbyGuid; break;
+    case Command::start_sleep_timer: guid = kStartSleepTimerGuid; break;
+    case Command::cancel_sleep_timer: guid = kCancelSleepTimerGuid; break;
+    case Command::volume_up: guid = kVolumeUpGuid; break;
+    case Command::volume_down: guid = kVolumeDownGuid; break;
+    }
+    for (size_t index = 0; index < kMenuItems.size(); ++index) {
+        if (kMenuItems[index].guid == guid) execute_menu_item(index);
+    }
 }
 
 int safe_volume_step() {

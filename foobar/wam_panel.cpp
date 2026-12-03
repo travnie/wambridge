@@ -18,6 +18,7 @@
 #include "wam_settings.h"
 
 #include <algorithm>
+#include <array>
 #include <string>
 #include <utility>
 #include <vector>
@@ -27,6 +28,10 @@ namespace {
 constexpr wchar_t kPanelClass[] = L"WAMBridgeControlPanel";
 constexpr UINT_PTR kRefreshTimer = 1;
 constexpr UINT kRefreshIntervalMs = 300;
+// While idle every level costs a control process and its connections to the
+// speaker, so wheel, -/+ and drag send only once they settle.
+constexpr UINT_PTR kCommitTimer = 2;
+constexpr UINT kCommitDelayMs = 600;
 constexpr UINT_PTR kSliderSubclass = 1;
 
 // {6B0B7E0E-3E0F-4C57-9C4B-2D1B8F6A94C3}
@@ -219,8 +224,13 @@ private:
                 refresh(false);
                 return 0;
             }
+            if (wParam == kCommitTimer && m_pending >= 0) {
+                commit(m_pending);
+                return 0;
+            }
             break;
         case WM_DESTROY:
+            KillTimer(window, kCommitTimer);
             KillTimer(window, kRefreshTimer);
             break;
         case WM_ERASEBKGND: {
@@ -351,9 +361,7 @@ private:
         if (m_window == nullptr || m_sleepCancel == nullptr) return;
         RECT client{};
         GetClientRect(m_window, &client);
-        if (client.bottom >= m_row * 3) {
-            layout_full(client.right);
-        } else {
+        if (!layout_full(client.right, client.bottom)) {
             layout_compact(client.right, client.bottom);
         }
         InvalidateRect(m_window, nullptr, TRUE);
@@ -411,16 +419,48 @@ private:
         place(m_value, x, y, value, rowHeight);
     }
 
-    void layout_full(int width) {
-        SetWindowTextW(m_title, L"WAM Bridge");
+    int flow_height(const std::array<int, 3>& sizes, int width) const {
+        const int gap = m_row / 4;
+        int x = gap;
+        int rows = 1;
+        for (const int size : sizes) {
+            if (x > gap && x + size > width - gap) {
+                x = gap;
+                ++rows;
+            }
+            x += size + gap;
+        }
+        return rows * m_row + (rows - 1) * gap;
+    }
+
+    // False, placing nothing, unless slider and actions fit whole. The header
+    // and then the sleep timer join as height allows.
+    bool layout_full(int width, int height) {
         const int gap = m_row / 4;
         const int inner = width - 2 * gap;
-        int y = gap;
+        const std::array<int, 3> actions{
+            width_of(m_safe), width_of(m_mute), width_of(m_stop)};
+        const std::array<int, 3> sleep{
+            text_width(L"Sleep timer") + gap,
+            width_of(m_sleepStart),
+            width_of(m_sleepCancel)};
+        int spare = height - (m_row + 4 * gap + flow_height(actions, width));
+        if (spare < 0) return false;
+        const bool header = spare >= m_row + gap;
+        if (header) spare -= m_row + gap;
+        const bool timer = header && spare >= 2 * gap + flow_height(sleep, width);
 
-        const int title = text_width(L"WAM Bridge") + gap;
-        place(m_title, gap, y, title, m_row);
-        place(m_status, gap + title, y, inner - title, m_row);
-        y += m_row + gap;
+        SetWindowTextW(m_title, L"WAM Bridge");
+        int y = gap;
+        if (header) {
+            const int title = text_width(L"WAM Bridge") + gap;
+            place(m_title, gap, y, title, m_row);
+            place(m_status, gap + title, y, inner - title, m_row);
+            y += m_row + gap;
+        } else {
+            ShowWindow(m_title, SW_HIDE);
+            ShowWindow(m_status, SW_HIDE);
+        }
 
         const int value = text_width(L"30 / 30") + gap;
         const int slider = inner - 2 * m_row - value - 3 * gap;
@@ -443,14 +483,22 @@ private:
             place(control, x, y, (std::min)(size, inner), m_row);
             x += size + gap;
         };
-        flow(m_safe, width_of(m_safe));
-        flow(m_mute, width_of(m_mute));
-        flow(m_stop, width_of(m_stop));
+        flow(m_safe, actions[0]);
+        flow(m_mute, actions[1]);
+        flow(m_stop, actions[2]);
+        if (!timer) {
+            for (const HWND hidden :
+                 {m_sleepLabel, m_sleepStart, m_sleepCancel}) {
+                ShowWindow(hidden, SW_HIDE);
+            }
+            return true;
+        }
         x = gap;
         y += m_row + 2 * gap;
-        flow(m_sleepLabel, text_width(L"Sleep timer") + gap);
-        flow(m_sleepStart, width_of(m_sleepStart));
-        flow(m_sleepCancel, width_of(m_sleepCancel));
+        flow(m_sleepLabel, sleep[0]);
+        flow(m_sleepStart, sleep[1]);
+        flow(m_sleepCancel, sleep[2]);
+        return true;
     }
 
     // Re-read only when the INI changes: loading it reports invalid entries to
@@ -474,38 +522,79 @@ private:
         m_dirty = true;
     }
 
+    // The level being shown: one still settling, else the last known one.
+    int current_step() const {
+        return m_pending >= 0 ? m_pending : wam::known_speaker_step();
+    }
+
+    // Idle goes through wambridge-control and connected over the helper. In
+    // the other states a level would need a second connection beside it.
+    static bool accepts_levels(wam::HelperState state) {
+        return state == wam::HelperState::idle ||
+            state == wam::HelperState::connected;
+    }
+
+    static const wchar_t* state_text(wam::HelperState state) {
+        switch (state) {
+        case wam::HelperState::idle: return L"idle";
+        case wam::HelperState::starting: return L"starting\u2026";
+        case wam::HelperState::connected: return L"playing";
+        case wam::HelperState::lost: return L"no control channel";
+        }
+        return L"";
+    }
+
     void refresh(bool force) {
         const auto state = wam::helper_state();
-        const int step = wam::known_speaker_step();
+        const int step = current_step();
         if (!force && !m_dirty && state == m_state && step == m_step) return;
         m_dirty = false;
         m_state = state;
         m_step = step;
 
-        // Between process start and control channel a level has no safe route:
-        // it would spawn a second connection to the speaker beside the helper.
-        const BOOL usable = state != wam::HelperState::starting;
-        for (const HWND control : {m_slider, m_down, m_up, m_safe}) {
-            EnableWindow(control, usable);
-        }
+        const bool levels = accepts_levels(state);
+        EnableWindow(m_slider, levels);
+        EnableWindow(m_safe, levels);
+        // Without a known level -/+ are the menu commands, which spawn a
+        // process: fine only while nothing is playing.
+        const bool steps =
+            levels && (step >= 0 || state == wam::HelperState::idle);
+        EnableWindow(m_down, steps);
+        EnableWindow(m_up, steps);
 
-        if (!m_dragging) {
-            m_shownPosition = std::clamp(step, 0, m_max);
+        // An unknown level leaves the thumb alone: at zero it would read as
+        // silence.
+        if (!m_dragging && step >= 0) {
+            m_shownPosition = (std::min)(step, m_max);
             SendMessageW(m_slider, TBM_SETPOS, TRUE, m_shownPosition);
         }
-        std::wstring value = step < 0 ? L"–" : std::to_wstring(step);
+        std::wstring value = step < 0 ? L"\u2013" : std::to_wstring(step);
         value += L" / " + std::to_wstring(m_max);
         SetWindowTextW(m_value, value.c_str());
 
-        std::wstring status = m_device + L" · ";
-        status += state == wam::HelperState::connected ? L"playing"
-            : state == wam::HelperState::starting ? L"starting…"
-                                                  : L"idle";
+        const std::wstring status = m_device + L" \u00B7 " + state_text(state);
         SetWindowTextW(m_status, status.c_str());
     }
 
     void apply_step(int step) {
-        if (wam::helper_state() == wam::HelperState::starting) return;
+        const auto state = wam::helper_state();
+        if (!accepts_levels(state)) return;
+        if (state == wam::HelperState::idle) {
+            m_pending = step;
+            SetTimer(m_window, kCommitTimer, kCommitDelayMs, nullptr);
+            refresh(true);
+            return;
+        }
+        commit(step);
+    }
+
+    void cancel_pending() {
+        m_pending = -1;
+        KillTimer(m_window, kCommitTimer);
+    }
+
+    void commit(int step) {
+        cancel_pending();
         // With hardware_volume on, foobar's slider is what the next helper
         // restart restores, so it has to follow.
         wam::follow_panel_step(step);
@@ -516,6 +605,7 @@ private:
     void on_slider(int code) {
         if (code == TB_ENDTRACK) {
             m_dragging = false;
+            if (m_pending >= 0) commit(m_pending);
             refresh(true);
             return;
         }
@@ -527,27 +617,48 @@ private:
         apply_step(position);
     }
 
+    // Never moves against the direction asked for: a speaker already above the
+    // ceiling is not turned down by "louder".
+    void move_by(int step, int delta) {
+        const int target = delta > 0
+            ? (std::max)(step, (std::min)(step + delta, m_max))
+            : (std::max)(0, step + delta);
+        if (target != step) apply_step(target);
+    }
+
     void on_wheel(int delta) {
         m_wheel += delta;
         const int notches = m_wheel / WHEEL_DELTA;
         m_wheel %= WHEEL_DELTA;
-        const int step = wam::known_speaker_step();
+        const int step = current_step();
         // A scroll is too easy to do by accident to move an unknown level.
         if (notches == 0 || step < 0) return;
-        apply_step(std::clamp(step + notches, 0, m_max));
+        move_by(step, notches);
     }
 
     // Relative to the last known level so that it travels over the running
     // helper. Without one, the menu command reads the speaker first.
     void step_by(int delta) {
-        const int step = wam::known_speaker_step();
-        if (step < 0) {
+        const int step = current_step();
+        if (step >= 0) {
+            move_by(step, delta);
+        } else if (wam::helper_state() == wam::HelperState::idle) {
             wam::run_command(
                 delta > 0 ? wam::Command::volume_up : wam::Command::volume_down
             );
-            return;
         }
-        apply_step(std::clamp(step + delta, 0, m_max));
+    }
+
+    // The configured safe level, held to the ceiling the slider can show.
+    void apply_safe_level() {
+        if (!accepts_levels(wam::helper_state())) return;
+        commit((std::min)(wam::safe_volume_step(), m_max));
+    }
+
+    // A level still settling must not land after a stop.
+    void run_stop(wam::Command command) {
+        cancel_pending();
+        wam::run_command(command);
     }
 
     void on_button(int id) {
@@ -559,13 +670,13 @@ private:
             step_by(1);
             break;
         case kSafe:
-            apply_step(wam::safe_volume_step());
+            apply_safe_level();
             break;
         case kMute:
-            wam::run_command(wam::Command::stop_and_mute);
+            run_stop(wam::Command::stop_and_mute);
             break;
         case kStop:
-            wam::run_command(wam::Command::emergency_stop);
+            run_stop(wam::Command::emergency_stop);
             break;
         case kSleepStart:
             wam::run_command(wam::Command::start_sleep_timer);
@@ -608,6 +719,7 @@ private:
     int m_max = wam_settings::kDefaultVolumeMax;
     int m_step = -1;
     int m_shownPosition = 0;
+    int m_pending = -1;
     int m_wheel = 0;
 };
 

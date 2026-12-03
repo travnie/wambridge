@@ -246,6 +246,8 @@ SOCKET g_controlSocket = INVALID_SOCKET;
 // Mirrors the socket for the control panel, which must not wait on
 // g_controlMutex: a sleep command holds it while awaiting a reply.
 std::atomic<bool> g_controlConnected{false};
+// The channel of the current helper failed, as opposed to not being up yet.
+std::atomic<bool> g_controlLost{false};
 // WamOutput objects alive right now: foobar's slider belongs to this component
 // only while there is one.
 std::atomic<int> g_liveOutputs{0};
@@ -303,6 +305,11 @@ void close_control_socket_locked() {
     g_controlConnected.store(false);
 }
 
+void drop_control_socket_locked() {
+    close_control_socket_locked();
+    g_controlLost.store(true);
+}
+
 bool send_control_over_helper(const std::string& command) {
     std::lock_guard lock(g_controlMutex);
     if (g_controlSocket == INVALID_SOCKET) return false;
@@ -310,7 +317,7 @@ bool send_control_over_helper(const std::string& command) {
         g_controlSocket, command.c_str(), static_cast<int>(command.size()), 0
     );
     if (sent != static_cast<int>(command.size())) {
-        close_control_socket_locked();
+        drop_control_socket_locked();
         return false;
     }
     return true;
@@ -327,7 +334,7 @@ std::optional<bool> send_control_with_reply_over_helper(const std::string& comma
         g_controlSocket, command.c_str(), static_cast<int>(command.size()), 0
     );
     if (sent != static_cast<int>(command.size())) {
-        close_control_socket_locked();
+        drop_control_socket_locked();
         return std::optional<bool>{false};
     }
 
@@ -342,14 +349,14 @@ std::optional<bool> send_control_with_reply_over_helper(const std::string& comma
             0
         );
         if (received <= 0) {
-            close_control_socket_locked();
+            drop_control_socket_locked();
             return std::optional<bool>{false};
         }
         text.append(chunk.data(), static_cast<size_t>(received));
     }
     const auto newline = text.find('\n');
     if (newline == std::string::npos) {
-        close_control_socket_locked();
+        drop_control_socket_locked();
         return std::optional<bool>{false};
     }
     text.resize(newline);
@@ -408,6 +415,7 @@ bool open_control_socket(unsigned short port, const std::string& token) {
     close_control_socket_locked();
     g_controlSocket = handle;
     g_controlConnected.store(true);
+    g_controlLost.store(false);
     return true;
 }
 
@@ -1389,6 +1397,12 @@ private:
             m_childStdin = stdinWrite;
             m_childStdout = stdoutRead;
         }
+        {
+            // Nothing left over from an earlier helper may pass for this one's.
+            std::lock_guard lock(g_controlMutex);
+            close_control_socket_locked();
+            g_controlLost.store(false);
+        }
         helper_active().store(true);
 
         // A helper process exists from here on, so from here on it is charged.
@@ -1890,8 +1904,11 @@ bool send_discard_over_helper() {
 }
 
 HelperState helper_state() {
+    // First: a retired protocol thread can leave a socket behind after its
+    // helper is gone.
+    if (!helper_active().load()) return HelperState::idle;
     if (g_controlConnected.load()) return HelperState::connected;
-    return helper_active().load() ? HelperState::starting : HelperState::idle;
+    return g_controlLost.load() ? HelperState::lost : HelperState::starting;
 }
 
 void follow_panel_step(int step) {

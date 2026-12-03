@@ -81,7 +81,7 @@ void note_speaker_step(int step);
 // The rest serves the control panel (wam_panel.cpp). All main thread unless
 // noted otherwise.
 
-// In the order of the Playback -> WAM Bridge menu entries.
+// Playback -> WAM Bridge menu entries the panel runs.
 enum class Command {
     emergency_stop,
     stop_and_mute,
@@ -89,7 +89,6 @@ enum class Command {
     cancel_sleep_timer,
     volume_up,
     volume_down,
-    safe_volume,
 };
 
 // Exactly what the matching menu entry does.
@@ -104,8 +103,9 @@ void publish_speaker_step(int step);
 int known_speaker_step();
 
 // idle: no PCM helper. starting: a helper without its control channel yet.
-// connected: levels travel over the helper. Reads local state only.
-enum class HelperState { idle, starting, connected };
+// connected: levels travel over the helper. lost: a send over the channel
+// failed and the helper is still there. Reads local state only.
+enum class HelperState { idle, starting, connected, lost };
 HelperState helper_state();
 
 // Put foobar's slider on a level set from the panel. Does nothing unless a WAM

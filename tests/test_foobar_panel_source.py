@@ -23,28 +23,42 @@ class FoobarPanelSourceTests(TestCase):
         # panel refreshes on a timer.
         panel = PANEL.read_text(encoding="utf-8")
 
-        for forbidden in ("socket(", "CreateProcess", "winsock"):
+        for forbidden in (
+            "socket(", "connect(", "recv(", "WSAStartup", "winhttp",
+            "winsock", "CreateProcess",
+        ):
             self.assertNotIn(forbidden, panel)
         self.assertIn("wam::request_volume_step(step);", panel)
         self.assertIn("wam::run_command(", panel)
 
-    def test_levels_are_locked_out_while_a_helper_is_starting(self) -> None:
+    def test_levels_never_open_a_connection_beside_a_helper(self) -> None:
+        panel = PANEL.read_text(encoding="utf-8")
+        menu = MENU.read_text(encoding="utf-8")
+
+        self.assertIn("if (!accepts_levels(state)) return;", panel)
+        # A level already queued when a helper starts waits for its channel.
+        self.assertIn(
+            "if (wam::helper_state() == wam::HelperState::starting) {", menu
+        )
+        self.assertIn("defer_volume(*action.level);", menu)
+
+    def test_idle_levels_settle_before_they_are_sent(self) -> None:
         panel = PANEL.read_text(encoding="utf-8")
 
-        self.assertIn(
-            "if (wam::helper_state() == wam::HelperState::starting) return;",
-            panel,
-        )
+        self.assertIn("SetTimer(m_window, kCommitTimer", panel)
+        self.assertIn("cancel_pending();\n        wam::run_command(command);", panel)
+
+    def test_louder_never_turns_a_speaker_down(self) -> None:
+        panel = PANEL.read_text(encoding="utf-8")
+
+        self.assertIn("(std::max)(step, (std::min)(step + delta, m_max))", panel)
 
     def test_menu_and_panel_share_one_execution_path(self) -> None:
         menu = MENU.read_text(encoding="utf-8")
 
         self.assertIn("execute_menu_item(index);", menu)
-        self.assertIn("execute_menu_item(static_cast<size_t>(command));", menu)
-        self.assertIn(
-            "static_cast<size_t>(Command::safe_volume) + 1 == kMenuItems.size()",
-            menu,
-        )
+        # By GUID, so reordering the menu cannot rewire the panel.
+        self.assertIn("if (kMenuItems[index].guid == guid) execute_menu_item(index);", menu)
 
     def test_foobar_slider_is_only_moved_while_a_wam_output_exists(self) -> None:
         # With another output selected that slider is the PC's volume.
@@ -58,4 +72,5 @@ class FoobarPanelSourceTests(TestCase):
     def test_an_older_report_does_not_override_a_waiting_level(self) -> None:
         menu = MENU.read_text(encoding="utf-8")
 
-        self.assertIn("if (step >= 0 && !volume_pending()) {", menu)
+        self.assertIn("if (m_pendingVolume.has_value()) return false;", menu)
+        self.assertIn("settle_level(step, !action.level.has_value())", menu)
