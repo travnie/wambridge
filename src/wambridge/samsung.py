@@ -5,7 +5,11 @@ from __future__ import annotations
 import logging
 import re
 import socket
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
+from typing import Protocol
 from urllib.parse import quote, urlsplit
 from urllib.request import ProxyHandler, build_opener
 from xml.etree import ElementTree
@@ -326,6 +330,48 @@ def parse_response(body: str, *, expected: str | None = None) -> WamResponse:
     )
 
 
+class RequestTransport(Protocol):
+    """Something other than a fresh connection that can carry requests."""
+
+    def exchange(
+        self,
+        speaker_ip: str,
+        method: str,
+        arguments: list[tuple[str, str | int, str]] | None,
+        *,
+        port: int,
+        timeout: float,
+        api_type: str,
+        power_on: bool,
+    ) -> str | None:
+        """Return the reply body, or ``None`` to send the request plainly."""
+
+    def close(self) -> None:
+        """Let go of the speaker."""
+
+
+_TRANSPORT: ContextVar[RequestTransport | None] = ContextVar(
+    "wam_request_transport",
+    default=None,
+)
+
+
+@contextmanager
+def use_transport(transport: RequestTransport) -> Iterator[None]:
+    """Offer every request made in this context to ``transport`` first."""
+    token = _TRANSPORT.set(transport)
+    try:
+        yield
+    finally:
+        _TRANSPORT.reset(token)
+
+
+def close_transport() -> None:
+    """Close the current context's transport, if it has one."""
+    if (transport := _TRANSPORT.get()) is not None:
+        transport.close()
+
+
 def request(
     speaker_ip: str,
     method: str,
@@ -345,6 +391,18 @@ def request(
         api_type=api_type,
         power_on=power_on,
     )
+    if (transport := _TRANSPORT.get()) is not None:
+        reply = transport.exchange(
+            speaker_ip,
+            method,
+            arguments,
+            port=port,
+            timeout=timeout,
+            api_type=api_type,
+            power_on=power_on,
+        )
+        if reply is not None:
+            return parse_response(reply, expected=method)
     try:
         with LOCAL_OPENER.open(  # nosec B310 - deliberately local API
             url,

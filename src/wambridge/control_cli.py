@@ -7,6 +7,7 @@ import logging
 import os
 import time
 from collections.abc import Callable
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
 
 from .cli_common import (
@@ -22,11 +23,13 @@ from .connections import (
     STANDBY_RELEASE_TIMEOUT,
     wait_until_released,
 )
+from .control_session import shared_session
 from .profiles import ProfileError, ProfileStore, resolve_device
 from .samsung import (
     MAX_SLEEP_TIMER_SECONDS,
     WamApiError,
     WamStatus,
+    close_transport,
     get_mute,
     get_status,
     get_volume,
@@ -338,6 +341,8 @@ def standby(
             "Standby's stop command was never confirmed, so the abandoned "
             f"playback session may still be held. Last detail: {stop_result[1]}"
         )
+    # A shared connection still open here would be counted as a hold.
+    close_transport()
     held = wait_until_released(
         target.ip,
         timeout=release_timeout,
@@ -461,8 +466,33 @@ def set_safe_volume(
     )
 
 
+def _one_connection(args: argparse.Namespace) -> AbstractContextManager[object]:
+    """Share one control connection across the requests of a button press.
+
+    Opened for the address the action is expected to use, so that confirming
+    the saved speaker's identity rides it too. Discovery of a moved speaker
+    stays on plain requests. `status` is left out: it asks a command this
+    firmware answers with silence, which would only cost a second wait.
+    """
+    if args.action == "status":
+        return nullcontext()
+    if args.speaker:
+        return shared_session(args.speaker, args.port)
+    try:
+        profile = ProfileStore(args.config).get(args.device or "M5")
+    except (OSError, ProfileError, ValueError):
+        # `resolve_target` reports it.
+        return nullcontext()
+    return shared_session(profile.last_ip, profile.port)
+
+
 def run(args: argparse.Namespace) -> list[str]:
     """Execute one component-facing action and return machine-readable lines."""
+    with _one_connection(args):
+        return _run_action(args)
+
+
+def _run_action(args: argparse.Namespace) -> list[str]:
     target = resolve_target(args)
     prefix = [f"speaker={target.ip}", f"port={target.port}"]
     if args.action == "status":

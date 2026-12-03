@@ -73,6 +73,28 @@ event. Match what can be matched; keep unmatched events as diagnostics. A concre
 `NETWORK_TIMEOUT_ERROR` after the speaker requested the active HTTP stream is meaningful
 because it indicates starvation of that stream.
 
+### One connection per control action (measured 2026-12-03)
+
+A plain GET is answered `Connection: close`, so each command costs a connection and leaves a
+`TIME_WAIT` socket: idle `set-volume` and `sleep-timer` left 3 (identity `GetSpkName` +
+`GetDeviceId`, then the command), idle standby and emergency stop about 13.
+
+The mobile request shape with `Connection: keep-alive` carried a sequence of UIC and CPM
+commands, reads and writes, on one idle connection, replies in 15-200 ms, after the reply to
+the opening `GetFunc`. `SetVolume` answered `VolumeLevel`, `SetSleepTimer` `SleepTime`, and a
+pause with nothing playing `PlaybackStatus` `ng` in 17 ms. `GetDeviceId` needs the CPM path
+there too; asked as UIC it got no reply.
+
+Every reply there carried the asking client's `user_identifier` (all the commands above plus
+`SetMute`, `GetRadioInfo` and a CPM stop).
+
+`wambridge-control` (every action but `status`) uses that, and left 1 socket for the same
+`set-volume` and `sleep-timer`, also for six volume steps run back to back. The shared
+connection is used only when the local socket table shows nothing attached to the speaker.
+With anything attached (a PCM session), with an unreadable table, and for any other address
+(discovery), requests stay plain. A broken or silent shared connection is dropped for the
+rest of the action.
+
 ## URL/PCM playback
 
 The universal path is:
