@@ -53,8 +53,25 @@ class FoobarPanelSourceTests(TestCase):
         panel = PANEL.read_text(encoding="utf-8")
         menu = MENU.read_text(encoding="utf-8")
 
-        self.assertIn("if (m_pendingStops != wam::stop_count()) {", panel)
+        self.assertIn("if (m_pendingStops != wam::stop_count() ||", panel)
         self.assertIn("control_dispatcher().drop_pending_level();", menu)
+        # Menu items and the sleep timer's own stop.
+        self.assertEqual(menu.count("        invalidate_waiting_levels();"), 2)
+        self.assertIn(
+            "if (m_pendingVolume.has_value()) wam::publish_speaker_step(-1);",
+            menu,
+        )
+
+    def test_a_waiting_level_does_not_outlive_idle(self) -> None:
+        panel = PANEL.read_text(encoding="utf-8")
+
+        self.assertIn("wam::helper_state() != wam::HelperState::idle) {", panel)
+
+    def test_the_stored_sleep_deadline_is_not_reported_as_unknown(self) -> None:
+        settings = (FOOBAR / "wam_settings.cpp").read_text(encoding="utf-8")
+        known = settings.split("kKnownIniKeys[] = {", 1)[1].split("};", 1)[0]
+
+        self.assertIn('L"menu_sleep_timer_deadline",', known)
 
     def test_an_unreachable_control_channel_is_not_waited_for(self) -> None:
         output = OUTPUT.read_text(encoding="utf-8")

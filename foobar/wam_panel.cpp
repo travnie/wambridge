@@ -636,8 +636,10 @@ private:
 
     void commit_pending() {
         if (m_pending < 0) return;
-        // A stop from the menu or a shortcut overtook this level.
-        if (m_pendingStops != wam::stop_count()) {
+        // Overtaken by a stop, or by a helper: only an idle level waits, and
+        // delivered after a capped start it could exceed start_volume_max.
+        if (m_pendingStops != wam::stop_count() ||
+            wam::helper_state() != wam::HelperState::idle) {
             cancel_pending();
             refresh(true);
             return;
@@ -647,8 +649,7 @@ private:
 
     void commit(int step) {
         cancel_pending();
-        // A helper may have started, or its channel failed, while a level
-        // settled.
+        // The state can change between the caller's look and this one.
         if (!accepts_levels(wam::helper_state())) {
             refresh(true);
             return;

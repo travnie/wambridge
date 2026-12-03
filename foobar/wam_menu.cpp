@@ -375,6 +375,10 @@ std::optional<long long> menu_sleep_deadline_impl() {
 // timer is active.
 constexpr long long kSleepTimerStopLeadSeconds = 2;
 
+// For every stop the plugin makes itself: a level chosen before it must not
+// follow it. Defined after the dispatcher.
+void invalidate_waiting_levels();
+
 class SleepTimerStopCallback : public main_thread_callback {
 public:
     SleepTimerStopCallback(
@@ -387,6 +391,7 @@ public:
         // before foobar's main thread gets to run it. Only the generation that
         // actually reached its deadline is allowed to stop playback.
         if (m_generation->load() != m_token) return;
+        invalidate_waiting_levels();
         static_api_ptr_t<playback_control> control;
         if (control->is_playing()) control->stop();
     }
@@ -683,6 +688,8 @@ public:
 
     void drop_pending_level() {
         std::lock_guard lock(m_mutex);
+        // It was published when queued and will now never reach the speaker.
+        if (m_pendingVolume.has_value()) wam::publish_speaker_step(-1);
         m_pendingVolume.reset();
     }
 
@@ -1085,6 +1092,11 @@ ControlDispatcher& control_dispatcher() {
     return dispatcher;
 }
 
+void invalidate_waiting_levels() {
+    g_stopCount.fetch_add(1);
+    control_dispatcher().drop_pending_level();
+}
+
 void execute_menu_item(size_t index) {
     if (index >= kMenuItems.size()) return;
     const auto& item = kMenuItems[index];
@@ -1108,9 +1120,7 @@ void execute_menu_item(size_t index) {
         static_api_ptr_t<playback_control> control;
         control->stop();
         stop_share_helper();
-        // A level still waiting would land after the stop and undo it.
-        g_stopCount.fetch_add(1);
-        control_dispatcher().drop_pending_level();
+        invalidate_waiting_levels();
     }
     control_dispatcher().enqueue(item.action);
 }

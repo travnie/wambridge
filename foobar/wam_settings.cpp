@@ -30,6 +30,8 @@ constexpr const wchar_t* kKnownIniKeys[] = {
     L"volume_max",
     L"start_volume_max",
     L"sleep_after_stop",
+    // Internal state the plugin writes itself: the armed sleep timer.
+    L"menu_sleep_timer_deadline",
 };
 
 std::wstring environment_value(const wchar_t* name) {
