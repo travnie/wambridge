@@ -49,8 +49,10 @@ enum PanelControlId {
     kSafe,
     kMute,
     kStop,
-    kSleepStart,
-    kSleepCancel,
+    kSleep15,
+    kSleep30,
+    kSleep60,
+    kSleepOff,
 };
 
 // The trackbar's own wheel handling moves a horizontal slider backwards
@@ -107,7 +109,7 @@ public:
 
         m_title = child(instance, L"STATIC", L"WAM", SS_CENTERIMAGE, 0);
         m_status = child(instance, L"STATIC", L"", SS_RIGHT | SS_CENTERIMAGE, 0);
-        m_down = button(instance, L"−", kDown);
+        m_down = button(instance, L"-", kDown);
         m_slider = child(
             instance,
             TRACKBAR_CLASSW,
@@ -120,10 +122,11 @@ public:
         m_safe = button(instance, L"Safe level", kSafe);
         m_mute = button(instance, L"Stop && mute", kMute);
         m_stop = button(instance, L"Emergency stop", kStop);
-        m_sleepLabel =
-            child(instance, L"STATIC", L"Sleep timer", SS_CENTERIMAGE, 0);
-        m_sleepStart = button(instance, L"Start", kSleepStart);
-        m_sleepCancel = button(instance, L"Cancel", kSleepCancel);
+        m_sleepLabel = child(instance, L"STATIC", L"Sleep", SS_CENTERIMAGE, 0);
+        m_sleep15 = button(instance, L"15m", kSleep15);
+        m_sleep30 = button(instance, L"30m", kSleep30);
+        m_sleep60 = button(instance, L"60m", kSleep60);
+        m_sleepOff = button(instance, L"Off", kSleepOff);
 
         SetWindowSubclass(m_slider, slider_proc, kSliderSubclass, 0);
         SendMessageW(m_slider, TBM_SETPAGESIZE, 0, 1);
@@ -296,7 +299,8 @@ private:
 
     std::vector<HWND> children() const {
         return {m_title, m_status, m_down, m_slider, m_up, m_value, m_safe,
-                m_mute, m_stop, m_sleepLabel, m_sleepStart, m_sleepCancel};
+                m_mute, m_stop, m_sleepLabel, m_sleep15, m_sleep30, m_sleep60,
+                m_sleepOff};
     }
 
     void apply_theme() {
@@ -358,23 +362,23 @@ private:
     }
 
     void layout() {
-        if (m_window == nullptr || m_sleepCancel == nullptr) return;
+        if (m_window == nullptr || m_sleepOff == nullptr) return;
         RECT client{};
         GetClientRect(m_window, &client);
         if (!layout_full(client.right, client.bottom)) {
             layout_compact(client.right, client.bottom);
         }
+        refresh(true);
         InvalidateRect(m_window, nullptr, TRUE);
     }
 
     // One strip: label, slider, level, then as many buttons as still leave a
     // usable slider. Emergency stop is the last one to be dropped.
     void layout_compact(int width, int height) {
+        m_valueInHeader = false;
         SetWindowTextW(m_title, L"WAM");
-        for (const HWND hidden :
-             {m_status, m_sleepLabel, m_sleepStart, m_sleepCancel}) {
-            ShowWindow(hidden, SW_HIDE);
-        }
+        ShowWindow(m_status, SW_HIDE);
+        hide_sleep_row();
         const int gap = m_row / 4;
         const int rowHeight = (std::min)(m_row, height);
         const int y = (height - rowHeight) / 2;
@@ -433,37 +437,62 @@ private:
         return rows * m_row + (rows - 1) * gap;
     }
 
-    // False, placing nothing, unless slider and actions fit whole. The header
-    // and then the sleep timer join as height allows.
+    void hide_sleep_row() {
+        for (const HWND hidden :
+             {m_sleepLabel, m_sleep15, m_sleep30, m_sleep60, m_sleepOff}) {
+            ShowWindow(hidden, SW_HIDE);
+        }
+    }
+
+    // Four equal buttons that never wrap; the label goes first when narrow.
+    void place_sleep_row(int y, int inner) {
+        const int gap = m_row / 4;
+        int x = gap;
+        const int label = text_width(L"88 min") + gap;
+        int size = (inner - label - 4 * gap) / 4;
+        if (size >= text_width(L"60m") + gap) {
+            place(m_sleepLabel, x, y, label, m_row);
+            x += label + gap;
+        } else {
+            ShowWindow(m_sleepLabel, SW_HIDE);
+            size = (inner - 3 * gap) / 4;
+        }
+        for (const HWND control :
+             {m_sleep15, m_sleep30, m_sleep60, m_sleepOff}) {
+            place(control, x, y, size, m_row);
+            x += size + gap;
+        }
+    }
+
+    // False, placing nothing, unless slider and actions fit whole. The sleep
+    // row and then the header join as height allows.
     bool layout_full(int width, int height) {
         const int gap = m_row / 4;
         const int inner = width - 2 * gap;
         const std::array<int, 3> actions{
             width_of(m_safe), width_of(m_mute), width_of(m_stop)};
-        const std::array<int, 3> sleep{
-            text_width(L"Sleep timer") + gap,
-            width_of(m_sleepStart),
-            width_of(m_sleepCancel)};
         int spare = height - (m_row + 4 * gap + flow_height(actions, width));
         if (spare < 0) return false;
+        const bool timer = spare >= m_row + gap;
+        if (timer) spare -= m_row + gap;
         const bool header = spare >= m_row + gap;
-        if (header) spare -= m_row + gap;
-        const bool timer = header && spare >= 2 * gap + flow_height(sleep, width);
 
-        SetWindowTextW(m_title, L"WAM Bridge");
+        // The level heads the panel when there is room, leaving the slider its
+        // whole row; otherwise it sits beside the slider.
+        m_valueInHeader = header;
+        ShowWindow(m_title, SW_HIDE);
         int y = gap;
         if (header) {
-            const int title = text_width(L"WAM Bridge") + gap;
-            place(m_title, gap, y, title, m_row);
+            const int title = text_width(L"Volume 30 / 30") + gap;
+            place(m_value, gap, y, title, m_row);
             place(m_status, gap + title, y, inner - title, m_row);
             y += m_row + gap;
         } else {
-            ShowWindow(m_title, SW_HIDE);
             ShowWindow(m_status, SW_HIDE);
         }
 
-        const int value = text_width(L"30 / 30") + gap;
-        const int slider = inner - 2 * m_row - value - 3 * gap;
+        const int value = header ? 0 : text_width(L"30 / 30") + 2 * gap;
+        const int slider = inner - 2 * m_row - value - 2 * gap;
         int x = gap;
         place(m_down, x, y, m_row, m_row);
         x += m_row + gap;
@@ -471,7 +500,7 @@ private:
         x += (std::max)(0, slider) + gap;
         place(m_up, x, y, m_row, m_row);
         x += m_row + gap;
-        place(m_value, x, y, value, m_row);
+        if (!header) place(m_value, x, y, value - gap, m_row);
         y += m_row + 2 * gap;
 
         x = gap;
@@ -486,18 +515,11 @@ private:
         flow(m_safe, actions[0]);
         flow(m_mute, actions[1]);
         flow(m_stop, actions[2]);
-        if (!timer) {
-            for (const HWND hidden :
-                 {m_sleepLabel, m_sleepStart, m_sleepCancel}) {
-                ShowWindow(hidden, SW_HIDE);
-            }
-            return true;
+        if (timer) {
+            place_sleep_row(y + m_row + gap, inner);
+        } else {
+            hide_sleep_row();
         }
-        x = gap;
-        y += m_row + 2 * gap;
-        flow(m_sleepLabel, sleep[0]);
-        flow(m_sleepStart, sleep[1]);
-        flow(m_sleepCancel, sleep[2]);
         return true;
     }
 
@@ -516,7 +538,10 @@ private:
         const auto values = wam_settings::load_effective_values();
         m_settingsLoaded = true;
         m_settingsTime = written;
-        m_max = values.volumeMax;
+        // The speaker's own scale. A routed foobar slider cannot go past
+        // volume_max and writes that back, so the panel shares its ceiling.
+        m_max = values.hardwareVolume ? values.volumeMax
+                                      : wam_settings::kMaximumRawVolume;
         m_device = values.device;
         SendMessageW(m_slider, TBM_SETRANGE, TRUE, MAKELPARAM(0, m_max));
         m_dirty = true;
@@ -547,14 +572,23 @@ private:
     void refresh(bool force) {
         const auto state = wam::helper_state();
         const int step = current_step();
-        if (!force && !m_dirty && state == m_state && step == m_step) return;
+        const int minutes = (wam::sleep_seconds_left() + 59) / 60;
+        if (!force && !m_dirty && state == m_state && step == m_step &&
+            minutes == m_sleepMinutes) {
+            return;
+        }
         m_dirty = false;
         m_state = state;
         m_step = step;
+        m_sleepMinutes = minutes;
 
         const bool levels = accepts_levels(state);
         EnableWindow(m_slider, levels);
         EnableWindow(m_safe, levels);
+        for (const HWND control :
+             {m_sleep15, m_sleep30, m_sleep60, m_sleepOff}) {
+            EnableWindow(control, levels);
+        }
         // Without a known level -/+ are the menu commands, which spawn a
         // process: fine only while nothing is playing.
         const bool steps =
@@ -570,7 +604,13 @@ private:
         }
         std::wstring value = step < 0 ? L"\u2013" : std::to_wstring(step);
         value += L" / " + std::to_wstring(m_max);
+        if (m_valueInHeader) value.insert(0, L"Volume ");
         SetWindowTextW(m_value, value.c_str());
+
+        const std::wstring sleep = minutes > 0
+            ? std::to_wstring(minutes) + L" min"
+            : std::wstring{L"Sleep"};
+        SetWindowTextW(m_sleepLabel, sleep.c_str());
 
         const std::wstring status = m_device + L" \u00B7 " + state_text(state);
         SetWindowTextW(m_status, status.c_str());
@@ -696,11 +736,17 @@ private:
         case kStop:
             run_stop(wam::Command::emergency_stop);
             break;
-        case kSleepStart:
-            wam::run_command(wam::Command::start_sleep_timer);
+        case kSleep15:
+            wam::set_sleep_timer(15 * 60);
             break;
-        case kSleepCancel:
-            wam::run_command(wam::Command::cancel_sleep_timer);
+        case kSleep30:
+            wam::set_sleep_timer(30 * 60);
+            break;
+        case kSleep60:
+            wam::set_sleep_timer(60 * 60);
+            break;
+        case kSleepOff:
+            wam::set_sleep_timer(0);
             break;
         default:
             break;
@@ -720,8 +766,10 @@ private:
     HWND m_mute = nullptr;
     HWND m_stop = nullptr;
     HWND m_sleepLabel = nullptr;
-    HWND m_sleepStart = nullptr;
-    HWND m_sleepCancel = nullptr;
+    HWND m_sleep15 = nullptr;
+    HWND m_sleep30 = nullptr;
+    HWND m_sleep60 = nullptr;
+    HWND m_sleepOff = nullptr;
     HFONT m_font = nullptr;
     HBRUSH m_background = nullptr;
     COLORREF m_backgroundColor = 0;
@@ -734,7 +782,9 @@ private:
     bool m_dirty = true;
     bool m_dragging = false;
     wam::HelperState m_state = wam::HelperState::idle;
-    int m_max = wam_settings::kDefaultVolumeMax;
+    int m_max = wam_settings::kMaximumRawVolume;
+    int m_sleepMinutes = 0;
+    bool m_valueInHeader = false;
     int m_step = -1;
     int m_shownPosition = 0;
     int m_pending = -1;

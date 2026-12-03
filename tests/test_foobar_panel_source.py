@@ -63,6 +63,26 @@ class FoobarPanelSourceTests(TestCase):
             "if (!connected && generation_is_current(generation)) {", output
         )
 
+    def test_sources_are_ascii(self) -> None:
+        # MSVC reads these without /utf-8: a raw U+2212 shipped as mojibake.
+        for source in [*FOOBAR.glob("*.cpp"), *FOOBAR.glob("*.h")]:
+            with self.subTest(source=source.name):
+                source.read_bytes().decode("ascii")
+
+    def test_panel_shows_the_speaker_scale(self) -> None:
+        panel = PANEL.read_text(encoding="utf-8")
+
+        self.assertIn(
+            "m_max = values.hardwareVolume ? values.volumeMax", panel
+        )
+        self.assertIn(": wam_settings::kMaximumRawVolume;", panel)
+
+    def test_sleep_presets_do_not_depend_on_sleep_after_stop(self) -> None:
+        panel = PANEL.read_text(encoding="utf-8")
+
+        self.assertIn("wam::set_sleep_timer(15 * 60);", panel)
+        self.assertIn("wam::set_sleep_timer(0);", panel)
+
     def test_louder_never_turns_a_speaker_down(self) -> None:
         panel = PANEL.read_text(encoding="utf-8")
 

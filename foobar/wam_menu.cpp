@@ -396,6 +396,9 @@ private:
     unsigned long long m_token;
 };
 
+// The armed deadline in epoch seconds, 0 when none; read by the panel.
+std::atomic<long long> g_sleepDeadline{0};
+
 class SleepTimerCoordinator {
 public:
     SleepTimerCoordinator() : m_worker(&SleepTimerCoordinator::worker_loop, this) {}
@@ -415,6 +418,7 @@ public:
             m_generation.fetch_add(1);
             m_deadline.reset();
             if (deadline > 0) m_deadline = deadline;
+            g_sleepDeadline.store((std::max)(0LL, deadline));
         }
         m_cv.notify_all();
     }
@@ -1288,8 +1292,6 @@ void run_command(Command command) {
     switch (command) {
     case Command::emergency_stop: guid = kEmergencyStopGuid; break;
     case Command::stop_and_mute: guid = kStandbyGuid; break;
-    case Command::start_sleep_timer: guid = kStartSleepTimerGuid; break;
-    case Command::cancel_sleep_timer: guid = kCancelSleepTimerGuid; break;
     case Command::volume_up: guid = kVolumeUpGuid; break;
     case Command::volume_down: guid = kVolumeDownGuid; break;
     }
@@ -1300,6 +1302,16 @@ void run_command(Command command) {
 
 unsigned stop_count() {
     return g_stopCount.load();
+}
+
+void set_sleep_timer(int seconds) {
+    control_dispatcher().enqueue_sleep_timer(seconds);
+}
+
+int sleep_seconds_left() {
+    const long long deadline = g_sleepDeadline.load();
+    if (deadline <= 0) return 0;
+    return static_cast<int>((std::max)(0LL, deadline - epoch_seconds_now()));
 }
 
 int safe_volume_step() {

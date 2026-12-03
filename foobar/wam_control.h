@@ -85,8 +85,6 @@ void note_speaker_step(int step);
 enum class Command {
     emergency_stop,
     stop_and_mute,
-    start_sleep_timer,
-    cancel_sleep_timer,
     volume_up,
     volume_down,
 };
@@ -97,6 +95,13 @@ void run_command(Command command);
 // Counts stop actions from any entry point (menu, shortcut, panel). A level
 // chosen before one must not be sent after it.
 unsigned stop_count();
+
+// Arm the speaker's sleep timer for this long, 0 cancels. Independent of the
+// sleep_after_stop preference.
+void set_sleep_timer(int seconds);
+
+// Time left on a timer armed that way or from the menu, 0 when none is known.
+int sleep_seconds_left();
 
 // The raw level "Volume to safe level" would set.
 int safe_volume_step();
