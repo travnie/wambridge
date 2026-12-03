@@ -36,18 +36,17 @@ class FoobarPanelSourceTests(TestCase):
         menu = MENU.read_text(encoding="utf-8")
 
         self.assertIn("if (!accepts_levels(state)) return;", panel)
-        # A level already queued when a helper starts waits for its channel.
-        self.assertIn(
-            "if (wam::helper_state() == wam::HelperState::starting) {", menu
-        )
-        self.assertIn("defer_volume(*action.level);", menu)
+        # A level meeting a starting helper is dropped, not held: delivered
+        # after the capped start it could exceed start_volume_max.
+        self.assertIn("if (state == wam::HelperState::starting ||", menu)
+        self.assertNotIn("defer_volume", menu)
 
     def test_idle_levels_commit_by_timer_and_stops_cancel_them(self) -> None:
         panel = PANEL.read_text(encoding="utf-8")
 
         self.assertIn("SetTimer(m_window, kCommitTimer", panel)
         self.assertIn("if (wParam == kCommitTimer && m_pending >= 0) {", panel)
-        self.assertIn("if (wam::helper_state() == wam::HelperState::lost) {", panel)
+        self.assertIn("if (!accepts_levels(wam::helper_state())) {", panel)
         self.assertIn("cancel_pending();\n        wam::run_command(command);", panel)
 
     def test_no_waiting_level_survives_a_stop_from_anywhere(self) -> None:

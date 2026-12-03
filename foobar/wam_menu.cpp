@@ -794,11 +794,15 @@ private:
         }
         if (action.level.has_value()) {
             if (wam::send_volume_over_helper(*action.level)) return true;
-            // A helper still starting will have its channel shortly. A process
-            // now would be a second connection beside its own.
-            if (wam::helper_state() == wam::HelperState::starting) {
-                defer_volume(*action.level);
-                return true;
+            // A starting helper owns the level: drop this one. A process now
+            // would be a second connection beside its own, and holding it for
+            // the channel would deliver it after the capped start, possibly
+            // above start_volume_max. A channel that came up between the send
+            // and this look is treated the same way.
+            const auto state = wam::helper_state();
+            if (state == wam::HelperState::starting ||
+                state == wam::HelperState::connected) {
+                return false;
             }
         }
 
@@ -993,12 +997,6 @@ private:
         if (m_pendingVolume.has_value()) return false;
         wam::publish_speaker_step(step);
         return true;
-    }
-
-    void defer_volume(int step) {
-        std::lock_guard lock(m_mutex);
-        if (!m_pendingVolume.has_value()) m_pendingVolume = step;
-        m_lastSentVolume = -1;
     }
 
     // "volume=<n>" out of the control helper's own output, or -1 when the

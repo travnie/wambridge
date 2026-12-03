@@ -607,9 +607,9 @@ private:
 
     void commit(int step) {
         cancel_pending();
-        // The channel can fail while a level settles. A starting helper is
-        // fine: the dispatcher holds the level until its channel is up.
-        if (wam::helper_state() == wam::HelperState::lost) {
+        // A helper may have started, or its channel failed, while a level
+        // settled.
+        if (!accepts_levels(wam::helper_state())) {
             refresh(true);
             return;
         }

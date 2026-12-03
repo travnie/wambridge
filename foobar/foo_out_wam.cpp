@@ -1482,6 +1482,11 @@ private:
                     if (!connected && generation_is_current(generation)) {
                         g_controlLost.store(true);
                     }
+                    // Again: a level dropped during startup left it unknown.
+                    if (m_reportedStep >= 0 &&
+                        generation_is_current(generation)) {
+                        wam::publish_speaker_step(m_reportedStep);
+                    }
                     // Put the slider where the speaker actually ended up: the
                     // first helper of a session starts capped, and a slider
                     // still pointing at last night's level would jump there on
