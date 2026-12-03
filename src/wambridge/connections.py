@@ -105,6 +105,7 @@ def attached_connections_to(
     speaker_ip: str,
     *,
     own_pid: int | None = None,
+    unclosed_only: bool = False,
 ) -> int | None:
     """Return how many local sockets are still attached to the speaker.
 
@@ -122,6 +123,9 @@ def attached_connections_to(
     connection this process failed to close, which is a leak worth exactly as
     much attention as anyone else's, and hiding it would turn ``holding=0``
     into the comforting lie this counter exists to prevent.
+
+    ``unclosed_only`` asks a different question - is anyone still *using* the
+    speaker - and leaves out closing sockets of every process.
     """
     if not sys.platform.startswith("win"):
         return None
@@ -162,6 +166,8 @@ def attached_connections_to(
         row = _MIB_TCPROW_OWNER_PID.from_buffer_copy(buffer.raw[offset : offset + row_size])
         offset += row_size
         if row.dwRemoteAddr != target or row.dwState not in _ATTACHED_STATES:
+            continue
+        if unclosed_only and row.dwState not in _UNCLOSED_STATES:
             continue
         if (
             own_pid is not None

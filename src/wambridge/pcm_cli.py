@@ -8,6 +8,7 @@ import os
 import sys
 import threading
 from collections.abc import Iterator
+from contextlib import AbstractContextManager, nullcontext
 from time import monotonic
 from typing import BinaryIO, TextIO
 
@@ -24,6 +25,7 @@ from .cli_common import (
 from .connections import wait_until_released
 from .control_channel import ControlChannel
 from .control_cli import DEFAULT_RETRIES, DEFAULT_RETRY_DELAY, ControlError, Target, standby
+from .control_session import profile_session, shared_session
 from .discovery import local_ip_for
 from .identity import load_client_uuid
 from .lease import (
@@ -41,6 +43,7 @@ from .profiles import ProfileError, ProfileStore
 from .samsung import (
     WamApiError,
     assert_stream_reachable,
+    close_transport,
     get_volume,
     methods_agree,
     probe,
@@ -1228,6 +1231,19 @@ def _saved_device_id(
     return profile.device_id if profile.last_ip == speaker_ip else None
 
 
+def _startup_connection(args: argparse.Namespace) -> AbstractContextManager[object]:
+    """Share one control connection across the requests that precede playback.
+
+    As plain requests they cost five connections on every start and seek. The
+    helper being replaced may still have sockets closing; those hold nothing.
+    """
+    if args.device:
+        return profile_session(args.config, args.device, ignore_closing=True)
+    if args.speaker:
+        return shared_session(args.speaker, args.port, ignore_closing=True)
+    return nullcontext()
+
+
 def run(
     args: argparse.Namespace,
     *,
@@ -1235,6 +1251,17 @@ def run(
     protocol_output: TextIO | None = None,
 ) -> int:
     """Run one raw-PCM helper session."""
+    with _startup_connection(args):
+        return _run_session(args, pcm_input=pcm_input, protocol_output=protocol_output)
+
+
+def _run_session(
+    args: argparse.Namespace,
+    *,
+    pcm_input: BinaryIO | None,
+    protocol_output: TextIO | None,
+) -> int:
+    """Body of ``run``, inside the shared startup connection."""
     input_stream = pcm_input if pcm_input is not None else sys.stdin.buffer
     output_stream = protocol_output if protocol_output is not None else sys.stdout
     store = ProfileStore(args.config)
@@ -1304,6 +1331,8 @@ def run(
 
         server.start()
         stream_url = server.url(host_ip)
+        # From here the watcher's connection is the only one this helper keeps.
+        close_transport()
         # Bound before the `with`, so the teardown line can still report what
         # the release did when the body leaves by exception.
         watcher = PlaybackWatcher(
@@ -1421,6 +1450,8 @@ def run(
                     )
         finally:
             server.close()
+            # A startup that failed early still holds it, and would count itself.
+            close_transport()
             # After the server and the control socket are gone, never before:
             # the count is only meaningful once this helper has let go of
             # everything it held.

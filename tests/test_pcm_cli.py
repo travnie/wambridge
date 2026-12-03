@@ -21,7 +21,7 @@ from wambridge.pcm_cli import (
 )
 from wambridge.samsung import WamApiError
 from wambridge.stream import StreamError
-from wambridge.wam_events import WamEvent, WamEventError
+from wambridge.wam_events import WamEvent, WamEventError, parse_event
 
 CLIENT_UUID = "00000000-0000-4000-8000-000000000001"
 
@@ -51,6 +51,40 @@ class FakePcmServer:
 
     def close(self) -> None:
         self.closed = True
+
+
+class ScriptedConnection:
+    """A shared control connection that answers each command with one reply."""
+
+    def __init__(self, *replies: tuple[str, str, str]) -> None:
+        self.replies = list(replies)
+        self.sent: list[str] = []
+        self.opened = 0
+        self.closed = 0
+
+    def __call__(self, *_args, **_kwargs):
+        return self
+
+    def __enter__(self):
+        self.opened += 1
+        return self
+
+    def __exit__(self, *_exc) -> None:
+        self.closed += 1
+
+    def send(self, *, method, **_kwargs) -> None:
+        self.sent.append(method)
+
+    def discard_pending(self) -> None:
+        """Nothing queues up here."""
+
+    def events(self, *, duration):
+        method, name, value = self.replies.pop(0)
+        yield parse_event(
+            f"<UIC><method>{method}</method><response result='ok'>"
+            f"<user_identifier>{CLIENT_UUID}</user_identifier>"
+            f"<{name}>{value}</{name}></response></UIC>"
+        )
 
 
 class FakePlaybackWatcher:
@@ -333,6 +367,48 @@ class PcmCliTests(TestCase):
                 call("10.0.0.118", 37, port=55001, timeout=1.0),
             ],
         )
+
+    @patch("wambridge.pcm_cli.local_ip_for", return_value="10.0.0.103")
+    @patch("wambridge.pcm_cli.select_speaker", return_value=("10.0.0.118", 55001))
+    @patch("wambridge.pcm_cli.PcmAudioStreamServer", FakePcmServer)
+    @patch("wambridge.control_session.load_client_uuid", return_value=CLIENT_UUID)
+    @patch("wambridge.control_session.attached_connections_to", return_value=0)
+    @patch("wambridge.control_session.ProfileStore")
+    @patch("wambridge.samsung.LOCAL_OPENER.open", side_effect=OSError("plain"))
+    def test_startup_requests_share_one_connection_closed_before_the_watcher(
+        self, plain_mock, store_mock, attached_mock, *_mocks
+    ) -> None:
+        store_mock.return_value.get.return_value = SimpleNamespace(
+            last_ip="10.0.0.118", port=55001
+        )
+        connection = ScriptedConnection(
+            ("SpkName", "spkname", "M5"),
+            ("VolumeLevel", "volume", "37"),
+            ("VolumeLevel", "volume", "0"),
+        )
+        closed_when_watching: list[int] = []
+
+        class Watcher(FakePlaybackWatcher):
+            def __init__(self, *args, **kwargs) -> None:
+                closed_when_watching.append(connection.closed)
+                super().__init__(*args, **kwargs)
+
+        with (
+            patch("wambridge.control_session.WamEventConnection", connection),
+            patch("wambridge.pcm_cli.PlaybackWatcher", Watcher),
+        ):
+            result = run(
+                self._args("--volume", "4"),
+                pcm_input=BytesIO(),
+                protocol_output=StringIO(),
+            )
+
+        self.assertEqual(result, 0)
+        self.assertEqual(connection.sent, ["GetSpkName", "GetVolume", "SetVolume"])
+        self.assertEqual((connection.opened, connection.closed), (1, 1))
+        self.assertEqual(closed_when_watching, [1])
+        attached_mock.assert_called_once_with("10.0.0.118", unclosed_only=True)
+        plain_mock.assert_not_called()
 
     def test_watcher_correlates_only_start_events_after_arming(self) -> None:
         watcher = PlaybackWatcher("10.0.0.118", CLIENT_UUID.upper(), port=55001)

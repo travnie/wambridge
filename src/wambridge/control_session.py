@@ -1,23 +1,25 @@
-"""One control connection shared by every request of a short control action.
+"""One control connection shared by a short run of requests.
 
 A plain request is answered with ``Connection: close``, so an idle button press
 used to leave one ``TIME_WAIT`` socket per command on port 55001: three for a
 volume change, about thirteen for standby or emergency stop. The mobile-client
 request shape with ``keep-alive`` carries all of them on one connection.
 
-Strictly for an idle speaker. Anything already attached to it - the PCM helper
-above all, which must stay the only owner of its persistent connection - leaves
-every request on the plain path.
+Used by control actions and by the PCM helper's startup, before the helper opens
+its own persistent connection. Strictly for an idle speaker. Anything already
+attached to it - a playing PCM helper above all, which must stay the only owner of
+its persistent connection - leaves every request on the plain path.
 """
 
 from __future__ import annotations
 
 import logging
 from collections.abc import Iterator
-from contextlib import contextmanager, suppress
+from contextlib import AbstractContextManager, contextmanager, nullcontext, suppress
 
 from .connections import attached_connections_to
 from .identity import load_client_uuid
+from .profiles import ProfileError, ProfileStore
 from .samsung import WamApiError, methods_agree, use_transport
 from .wam_events import WamEvent, WamEventConnection, WamEventError
 
@@ -58,9 +60,14 @@ class SharedSession:
     a late reply must never be read as the answer to a later command.
     """
 
-    def __init__(self, speaker_ip: str, port: int) -> None:
+    def __init__(
+        self, speaker_ip: str, port: int, *, ignore_closing: bool = False
+    ) -> None:
         self._speaker_ip = speaker_ip
         self._port = port
+        # A caller replacing its own predecessor would otherwise be turned away
+        # by sockets that are already on their way out.
+        self._ignore_closing = ignore_closing
         self._connection: WamEventConnection | None = None
         self._client_uuid = ""
         self._closed = False
@@ -116,7 +123,14 @@ class SharedSession:
     def _open(self, timeout: float) -> bool:
         # `None` (table unreadable) is not zero: without proof that the speaker
         # is free, do not hold a connection to it.
-        if attached_connections_to(self._speaker_ip) != 0:
+        held = attached_connections_to(
+            self._speaker_ip, unclosed_only=self._ignore_closing
+        )
+        if held != 0:
+            LOGGER.info(
+                "Using separate control connections: %s attached to the speaker",
+                "unknown" if held is None else held,
+            )
             self._closed = True
             return False
         connection: WamEventConnection | None = None
@@ -158,11 +172,29 @@ class SharedSession:
 
 
 @contextmanager
-def shared_session(speaker_ip: str, port: int) -> Iterator[SharedSession]:
+def shared_session(
+    speaker_ip: str, port: int, *, ignore_closing: bool = False
+) -> Iterator[SharedSession]:
     """Route this context's requests for one speaker over one connection."""
-    session = SharedSession(speaker_ip, port)
+    session = SharedSession(speaker_ip, port, ignore_closing=ignore_closing)
     try:
         with use_transport(session):
             yield session
     finally:
         session.close()
+
+
+def profile_session(
+    config: str | None, alias: str, *, ignore_closing: bool = False
+) -> AbstractContextManager[object]:
+    """Share one connection to a saved speaker's last known address.
+
+    Confirming the speaker's identity rides it too; discovery of a moved speaker
+    stays on plain requests. An unreadable profile is left for whoever resolves
+    it to report.
+    """
+    try:
+        profile = ProfileStore(config).get(alias)
+    except (OSError, ProfileError, ValueError):
+        return nullcontext()
+    return shared_session(profile.last_ip, profile.port, ignore_closing=ignore_closing)
