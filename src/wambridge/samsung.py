@@ -40,6 +40,8 @@ API_TYPES = ("UIC", "CPM")
 # default of exactly one function today. Give any of the others a wrapper and
 # it wants this as its default too; nothing applies it automatically.
 SILENT_COMMAND_TIMEOUT = 1.0
+# How often `get_volume` asks before giving up on getting its own answer.
+VOLUME_READ_ATTEMPTS = 3
 # The stream server this checks is on the same machine or the same Wi-Fi, and it
 # is already listening by the time anything is offered, so a connection that has
 # not landed in two seconds is not slow - it is absent. Keep it short: this runs
@@ -469,7 +471,16 @@ def get_volume(
     timeout: float = 5.0,
 ) -> int:
     """Return the current speaker volume as a raw step, 0..30 on tested firmware."""
-    response = request(speaker_ip, "GetVolume", port=port, timeout=timeout)
+    # The reply slot may hold an unrelated broadcast. Its values are not a
+    # volume, a lone one included, so ask again.
+    for _ in range(VOLUME_READ_ATTEMPTS):
+        response = request(speaker_ip, "GetVolume", port=port, timeout=timeout)
+        if response.matched:
+            break
+    else:
+        raise WamApiError(
+            f"Samsung WAM answered GetVolume with {response.method or 'no method'}"
+        )
     raw_volume = _first_value(
         response,
         "volume",
