@@ -9,6 +9,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
+from time import monotonic
 from typing import Protocol
 from urllib.parse import quote, urlsplit
 from urllib.request import ProxyHandler, build_opener
@@ -40,6 +41,8 @@ API_TYPES = ("UIC", "CPM")
 # default of exactly one function today. Give any of the others a wrapper and
 # it wants this as its default too; nothing applies it automatically.
 SILENT_COMMAND_TIMEOUT = 1.0
+# How often `get_volume` asks before giving up on getting its own answer.
+VOLUME_READ_ATTEMPTS = 3
 # The stream server this checks is on the same machine or the same Wi-Fi, and it
 # is already listening by the time anything is offered, so a connection that has
 # not landed in two seconds is not slow - it is absent. Keep it short: this runs
@@ -469,7 +472,19 @@ def get_volume(
     timeout: float = 5.0,
 ) -> int:
     """Return the current speaker volume as a raw step, 0..30 on tested firmware."""
-    response = request(speaker_ip, "GetVolume", port=port, timeout=timeout)
+    # The reply slot may hold an unrelated broadcast. Its values are not a
+    # volume, a lone one included, so ask again - within the one timeout.
+    deadline = monotonic() + timeout
+    remaining = timeout
+    for _ in range(VOLUME_READ_ATTEMPTS):
+        response = request(speaker_ip, "GetVolume", port=port, timeout=remaining)
+        remaining = deadline - monotonic()
+        if response.matched or remaining <= 0:
+            break
+    if not response.matched:
+        raise WamApiError(
+            f"Samsung WAM answered GetVolume with {response.method or 'no method'}"
+        )
     raw_volume = _first_value(
         response,
         "volume",
@@ -477,7 +492,9 @@ def get_volume(
         "volume_level",
         "level",
     )
-    if raw_volume is None and len(response.values) == 1:
+    # A lone value under another name counts only in a reply that says it is
+    # about volume; one without a method could be about anything.
+    if raw_volume is None and response.method and len(response.values) == 1:
         raw_volume = next(iter(response.values.values()))
     if raw_volume is None:
         raise WamApiError("Samsung WAM response did not contain a volume level")
