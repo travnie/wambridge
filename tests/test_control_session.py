@@ -10,7 +10,8 @@ from wambridge.wam_events import WamEventConnection, WamEventError, parse_event
 SPEAKER = "10.0.0.118"
 
 
-def reply(method: str, result: str = "ok", **values: str):
+def reply(method: str, result: str = "ok", sender: str = "client", **values: str):
+    values["user_identifier"] = sender
     leaves = "".join(f"<{name}>{value}</{name}>" for name, value in values.items())
     return parse_event(
         f"<UIC><method>{method}</method>"
@@ -43,7 +44,7 @@ class FakeConnection:
         self.batch = self.script.pop(0)
 
     def discard_pending(self) -> None:
-        pass
+        """Nothing queues up here: each batch belongs to the send before it."""
 
     def events(self, *, duration):
         if isinstance(self.batch, Exception):
@@ -99,6 +100,20 @@ class SharedSessionTests(TestCase):
             set_volume(SPEAKER, 4)
 
         self.assertEqual(fake.sent, ["SetVolume"])
+
+    def test_broadcast_does_not_confirm_a_write(self) -> None:
+        self.connect(
+            [
+                reply("VolumeLevel", sender="public", volume="4"),
+                reply("VolumeLevel", sender="someone-else", volume="4"),
+            ]
+        )
+
+        with (
+            shared_session(SPEAKER, 55001),
+            self.assertRaisesRegex(WamApiError, "no reply to SetVolume"),
+        ):
+            set_volume(SPEAKER, 4)
 
     def test_other_address_stays_plain(self) -> None:
         fake = self.connect()
@@ -218,7 +233,7 @@ class DiscardPendingTests(TestCase):
         message = b"HTTP/1.1 200 OK\r\nContent-Length: 6\r\n\r\n" + body
 
         class Socket:
-            chunks = [message, message]
+            chunks = [message, message[:-3]]
             timeouts: list[float] = []
 
             def settimeout(self, value: float) -> None:
@@ -237,6 +252,10 @@ class DiscardPendingTests(TestCase):
         self.assertEqual(fake.chunks, [])
         self.assertEqual(fake.timeouts, [0.0, 1.0])
 
+        # The half message left behind must not complete into a later reply.
+        fake.chunks = [message[-3:], message]
+        self.assertEqual(len(connection._parser.feed(fake.recv(0))), 0)
+
 
 class SessionOpenTests(TestCase):
     @patch.object(control_session, "load_client_uuid", return_value="client")
@@ -244,7 +263,7 @@ class SessionOpenTests(TestCase):
     def test_connect_timeout_is_not_waited_twice(self, _attached, _uuid) -> None:
         session = SharedSession(SPEAKER, 55001)
         with (
-            patch("socket.create_connection", side_effect=TimeoutError("slow")),
+            patch("socket.create_connection", side_effect=TimeoutError("slow")) as dial,
             self.assertRaisesRegex(WamApiError, "Cannot reach"),
         ):
             session.exchange(
@@ -256,6 +275,7 @@ class SessionOpenTests(TestCase):
                 api_type="UIC",
                 power_on=False,
             )
+        dial.assert_called_once_with((SPEAKER, 55001), timeout=1.0)
 
     @patch.object(control_session, "load_client_uuid", return_value="client")
     @patch.object(control_session, "attached_connections_to", return_value=0)

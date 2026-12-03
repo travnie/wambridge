@@ -85,10 +85,15 @@ the opening `GetFunc`. `SetVolume` answered `VolumeLevel`, `SetSleepTimer` `Slee
 pause with nothing playing `PlaybackStatus` `ng` in 17 ms. `GetDeviceId` needs the CPM path
 there too; asked as UIC it got no reply.
 
+Every reply there carried the asking client's `user_identifier` (all the commands above plus
+`SetMute`, `GetRadioInfo` and a CPM stop).
+
 `wambridge-control` (every action but `status`) uses that, and left 1 socket for the same
-`set-volume` and `sleep-timer`. Only when the local socket table shows nothing attached to the
-speaker: beside a PCM session, or when the table cannot be read, requests stay plain. A broken
-or silent shared connection is dropped for the rest of the action.
+`set-volume` and `sleep-timer`, also for six volume steps run back to back. The shared
+connection is used only when the local socket table shows nothing attached to the speaker.
+With anything attached (a PCM session), with an unreadable table, and for any other address
+(discovery), requests stay plain. A broken or silent shared connection is dropped for the
+rest of the action.
 
 ## URL/PCM playback
 

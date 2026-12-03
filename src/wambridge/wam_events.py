@@ -289,6 +289,9 @@ class WamEventConnection:
         except BlockingIOError:
             pass
         finally:
+            # Half a message would otherwise complete after the next command
+            # and pass as new; without its start the rest is skipped.
+            self._parser = WamHttpStreamParser()
             self._socket.settimeout(1.0)
 
     def events(
@@ -304,6 +307,9 @@ class WamEventConnection:
                 return
             if self._socket is None:
                 raise WamEventError("Samsung WAM event connection is not open")
+            if deadline is not None:
+                # One blocking read must not outlast what is left to wait.
+                self._socket.settimeout(max(0.01, min(1.0, deadline - monotonic())))
             try:
                 data = self._socket.recv(65536)
             except TimeoutError:

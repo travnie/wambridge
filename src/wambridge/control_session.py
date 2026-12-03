@@ -28,14 +28,19 @@ def _answers(
     event: WamEvent,
     method: str,
     arguments: list[tuple[str, str | int, str]] | None,
+    client_uuid: str,
 ) -> bool:
     """Tell this command's reply apart from whatever else the speaker says."""
     if not event.method or event.result is None:
         return False
+    # Measured: every reply on this connection carries the asking client's
+    # identifier. Broadcasts say `public` or name another client.
+    if (event.user_identifier or "").casefold() != client_uuid.casefold():
+        return False
     if not methods_agree(method, event.method):
         return False
     if method == "SetVolume" and event.result.casefold() == "ok":
-        # `VolumeLevel` is also what a knob or another client broadcasts.
+        # A reply still in flight for another level must not confirm this one.
         requested = next(
             (str(value) for name, value, _ in arguments or () if name == "volume"),
             None,
@@ -57,6 +62,7 @@ class SharedSession:
         self._speaker_ip = speaker_ip
         self._port = port
         self._connection: WamEventConnection | None = None
+        self._client_uuid = ""
         self._closed = False
 
     def exchange(
@@ -73,6 +79,9 @@ class SharedSession:
         """Return the reply body for one command, or ``None`` to go plain."""
         if self._closed or (speaker_ip, port) != (self._speaker_ip, self._port):
             return None
+        if timeout <= 0:
+            # Zero means "no deadline" to the event reader.
+            return None
         if self._connection is None and not self._open(timeout):
             return None
         assert self._connection is not None
@@ -85,7 +94,7 @@ class SharedSession:
                 power_on=power_on,
             )
             for event in self._connection.events(duration=timeout):
-                if _answers(event, method, arguments):
+                if _answers(event, method, arguments, self._client_uuid):
                     return event.body
         except (OSError, WamEventError) as error:
             # The connection broke, which costs no waiting. Every command a
@@ -112,9 +121,10 @@ class SharedSession:
             return False
         connection: WamEventConnection | None = None
         try:
+            self._client_uuid = load_client_uuid()
             connection = WamEventConnection(
                 self._speaker_ip,
-                load_client_uuid(),
+                self._client_uuid,
                 port=self._port,
                 timeout=timeout,
             )
