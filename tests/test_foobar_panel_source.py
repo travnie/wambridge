@@ -62,6 +62,13 @@ class FoobarPanelSourceTests(TestCase):
             menu,
         )
 
+    def test_a_level_never_follows_to_another_speaker(self) -> None:
+        # "-" from the previous speaker's level could turn the new one up.
+        for name in ("wam_panel.cpp", "wam_preferences.cpp"):
+            with self.subTest(source=name):
+                source = (FOOBAR / name).read_text(encoding="utf-8")
+                self.assertIn("wam::forget_speaker_level();", source)
+
     def test_a_waiting_level_does_not_outlive_idle(self) -> None:
         panel = PANEL.read_text(encoding="utf-8")
 

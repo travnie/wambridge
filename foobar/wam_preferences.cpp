@@ -5,6 +5,7 @@
 #include <foobar2000/SDK/foobar2000.h>
 #include <foobar2000/SDK/coreDarkMode.h>
 
+#include "wam_control.h"
 #include "wam_settings.h"
 #include "wam_updates.h"
 
@@ -141,6 +142,9 @@ public:
             return;
         }
         const auto loaded = wam_settings::load_ini_values();
+        if (loaded.values.device != m_baseline.device) {
+            wam::forget_speaker_level();
+        }
         m_baseline = loaded.values;
         m_needsNormalization = loaded.needsNormalization;
         populate(m_baseline);

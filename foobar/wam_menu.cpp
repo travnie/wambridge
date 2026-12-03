@@ -1324,6 +1324,11 @@ int sleep_seconds_left() {
     return static_cast<int>((std::max)(0LL, deadline - epoch_seconds_now()));
 }
 
+void forget_speaker_level() {
+    invalidate_waiting_levels();
+    publish_speaker_step(-1);
+}
+
 int safe_volume_step() {
     return configured_safe_volume();
 }

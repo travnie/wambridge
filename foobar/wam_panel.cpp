@@ -536,6 +536,11 @@ private:
             return;
         }
         const auto values = wam_settings::load_effective_values();
+        // Also catches an INI edited by hand.
+        if (m_settingsLoaded && values.device != m_device) {
+            cancel_pending();
+            wam::forget_speaker_level();
+        }
         m_settingsLoaded = true;
         m_settingsTime = written;
         // The speaker's own scale. A routed foobar slider cannot go past

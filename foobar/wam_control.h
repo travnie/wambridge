@@ -103,6 +103,10 @@ void set_sleep_timer(int seconds);
 // Time left on a timer armed that way or from the menu, 0 when none is known.
 int sleep_seconds_left();
 
+// The configured speaker is another one now: the known level and any waiting
+// one belong to the previous speaker. Main thread only.
+void forget_speaker_level();
+
 // The raw level "Volume to safe level" would set.
 int safe_volume_step();
 
