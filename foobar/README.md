@@ -107,7 +107,8 @@ the level is known, the mouse wheel moves it one step.
   itself or from another app are not shown.
 - While a helper is starting, or after its control channel fails, the level controls are
   disabled.
-- With `hardware_volume=1` the panel stops at `volume_max`, like the routed slider.
+- With `hardware_volume=1` the panel stops at `volume_max` (default `10`), like the routed
+  slider; with it off, the panel covers the whole `0..30` range.
 - With `hardware_volume=0` foobar's own slider still attenuates the audio on top of the
   speaker level.
 - With `hardware_volume=1`, foobar's slider follows the panel during playback. Set while idle, the
@@ -175,14 +176,21 @@ WAMBRIDGE PLAYING volume=3
 
 ## Physical M5 checklist
 
-**Latest baseline recheck (2026-10-21):** A short instrument-only smoke passed
+**Latest rechecks:** on 2026-11-22 three 241-second runs at raw volume 2-3 (#234 build)
+finished at 0.98x with no stall over 6 s. On 2026-12-03 a 220-second track ran into the
+next one at 1.00x on each of the #305 and #307 builds. Both days are position readings,
+not a listening test, and neither explains the failure below, so long-term full-track
+reliability is not established. See the
+[dated observations](../docs/DEVELOPMENT_STATUS.md#current-status-pointers).
+
+**Earlier failure (2026-10-21):** A short instrument-only smoke passed
 start, pause/resume, next, seek and cleanup at raw volume 3. But three full-track
 runs of a 249-second source took about **305–310 seconds**: the M5 intermittently
 stopped pulling the stream for 20–50 seconds and reported `MEDIA_BUFFER_ERROR`.
 The Wi-Fi link showed packet loss; its role has not been isolated, and no one
 listened or measured acoustic control latency. These tests used the unchanged
-`main` component, not the proposed SDK upgrade. Full-track reliability remains
-**unverified**. See the [smoke](https://github.com/travnie/wambridge/pull/234#issuecomment-6320693289)
+`main` component, not the proposed SDK upgrade. See the
+[smoke](https://github.com/travnie/wambridge/pull/234#issuecomment-6320693289)
 and [corrected full-track report](https://github.com/travnie/wambridge/pull/234#issuecomment-6321793511).
 
 Before merging an output candidate:

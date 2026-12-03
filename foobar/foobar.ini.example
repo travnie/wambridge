@@ -65,6 +65,13 @@ volume=4
 ; rate mid-session restarts the burst just like a track change does.
 ;diagnostics=1
 
+; Route foobar's volume slider to the speaker, default off. -60..0 dB maps onto
+; raw steps 0..volume_max.
+;hardware_volume=1
+
+; Raw step at the top of the routed slider, 1..30, default 10.
+;volume_max=10
+
 ; Highest raw step the FIRST helper of a playback session may start at, 0..30,
 ; default 3. 0 means no cap. The slider governs everything after the start, so
 ; this is not a volume limit - it only stops a slider left high after an evening

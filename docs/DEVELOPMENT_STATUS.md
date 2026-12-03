@@ -15,6 +15,12 @@ investigation log is **not the current task queue**. Read [the documentation ind
   USB microphone recording next to the speaker (the Legion's built-in mic has AGC) plus
   timestamped beefweb commands, baseline vs candidate, at least five trials per command,
   raw volume 3 or below, one control socket only. Method: `tools/wam-probes/README.md`.
+- **foobar URL/PCM full-track runs (2026-12-03, #305 and #307 builds):** on each, a
+  220-second track ran into the next with the seekbar at 1.00x (Beefweb position, raw
+  volume 3); pause/resume, track change, stop and exit during playback left no helper
+  behind. Not a listening test. Gate runs:
+  [#305](https://github.com/travnie/wambridge/pull/305#issuecomment-7385979311),
+  [#307](https://github.com/travnie/wambridge/pull/307#issuecomment-7386478971).
 - **foobar URL/PCM full-track recheck (2026-11-22, #234 build `7e6bae2`):** Three
   241-second runs at M5 volume 2-3 (foobar -52 dB) took 245 s (0.98x), about 244 s (read
   from the log; the runner then advanced to the next track) and 245 s, with no position
@@ -539,8 +545,9 @@ Use [Android vNext](ANDROID_VNEXT.md) for current Android work.
     **writing presets** (`SetSavePreset`, `SetRemovePreset`, `SetMovePreset` - implemented,
     see below) and **browsing the catalogue** for stations not already saved
     (`GetUpperRadioList`, `GetCurrentRadioList`, `SetSelectRadio`, `GetGenreStations`,
-    `SearchQuery` - also done, see the read-only paragraph below). A dockable panel still
-    waits on output transport.
+    `SearchQuery` - also done, see the read-only paragraph below). ~~A dockable panel still
+    waits on output transport.~~ A volume and control panel shipped 2026-12-03 (#302),
+    without radio controls.
 
     Order agreed for the mobile side, largest gain first: ~~read-only browsing
     (`GetUpperRadioList`, `GetCurrentRadioList`), then search, then a browsing UI once the
