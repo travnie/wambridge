@@ -108,6 +108,20 @@ class FoobarMenuSourceTests(TestCase):
         # ...but only briefly: the speaker can be moved by other means.
         self.assertIn("now - m_lastVolumeSent < kVolumeRepeatWindow", source)
 
+    def test_routed_slider_sends_nothing_without_a_helper(self) -> None:
+        # Measured 2026-12-03: at playback start foobar handed the new output the
+        # previous slider position first, and it left as a separate process,
+        # past start_volume_max, beside the starting helper - which once failed.
+        source = OUTPUT_SOURCE.read_text(encoding="utf-8")
+        start = source.index("void volume_set(double decibels) override")
+        body = source[start : source.index("\n    }\n", start)]
+
+        stored = body.index("m_lastVolumeStep.store(step);")
+        idle = body.index("if (wam::helper_state() == wam::HelperState::idle) return;")
+        sent = body.index("wam::request_volume_step(step);")
+        self.assertLess(stored, idle)
+        self.assertLess(idle, sent)
+
     def test_menu_actions_outrank_slider_levels(self) -> None:
         # Emergency stop must not wait behind a drag, and a stale level is
         # worth dropping rather than delivering late.

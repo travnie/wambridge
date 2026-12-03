@@ -237,6 +237,13 @@ omitted rather than set to the speaker's maximum, so `wambridge-pcm` keeps its o
 clamp of `10`. Passing `30` there would have made disabling a safety limit *raise* the
 ceiling.
 
+A routed slider also sends nothing while no helper exists; the level waits for the launch.
+Observed 2026-12-03: at playback start a separate `wambridge-control set-volume` carried the
+previous session's slider position (the helper got the current one), uncapped, beside the
+starting helper. Once it finished after the capped start had reported `PLAYING`, and once the
+helper read a crossed reply (`invalid volume: 'off'`) and failed its first start. That foobar
+hands a new output the old position first is inferred from those command lines.
+
 The component also moves the slider to whatever level the helper reports in
 `WAMBRIDGE PLAYING volume=<step>`. Without that the capped start leaves the slider pointing
 at a level the speaker is not playing, and the first pixel of movement jumps straight to it
