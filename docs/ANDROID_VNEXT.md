@@ -196,8 +196,9 @@ Phone + M5, debug build, 2026-12-04:
 - DLNA from Neutron: play, pause, resume, next, volume; sleep timer set from the app during
   playback. No extra `55001` socket seen.
 
-Not from this change: TuneIn pause leaves the M5 in `stop`, so resume fails with
-`TuneIn playback state is unknown: stop` (0.0.5 does the same).
+That run showed resume after TuneIn pause failing, as on 0.0.5: a paused station reads `stop`
+([measurement](WAM_PROTOCOL.md#content-providers-and-search)),
+which the toggle now answers with CPM `play`.
 
 ## Suggested order
 

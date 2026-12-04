@@ -9,6 +9,7 @@ import java.io.StringReader
 import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.charset.StandardCharsets
+import java.util.Locale
 import org.xmlpull.v1.XmlPullParser
 
 internal object SpeakerRemote {
@@ -27,11 +28,8 @@ internal object SpeakerRemote {
         }
 
         val status = radio["playstatus"].orEmpty()
-        val command = when {
-            status.equals("pause", ignoreCase = true) -> "play"
-            status.equals("play", ignoreCase = true) -> "pause"
-            else -> throw IOException("TuneIn playback state is unknown: ${status.ifBlank { "empty" }}")
-        }
+        val command = toggleCommand(status)
+            ?: throw IOException("TuneIn playback state is unknown: ${status.ifBlank { "empty" }}")
         request(
             context,
             speakerIp,
@@ -41,6 +39,14 @@ internal object SpeakerRemote {
             powerOn = true,
         )
         return if (command == "pause") PlaybackToggleResult.PAUSED else PlaybackToggleResult.PLAYING
+    }
+
+    /** CPM command for a play/pause tap, or null when the reported state is not recognised. */
+    internal fun toggleCommand(playStatus: String): String? = when (playStatus.lowercase(Locale.ROOT)) {
+        "play" -> "pause"
+        // The M5 reports "stop" after a CPM pause, and CPM play resumes the same station from it.
+        "pause", "stop" -> "play"
+        else -> null
     }
 
     fun toggleMute(context: Context, speakerIp: String): Boolean {
