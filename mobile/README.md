@@ -22,8 +22,10 @@ The Android adapter provides:
   and retries instead of silently abandoning the requested session;
 - UPnP MediaRenderer services: AVTransport, RenderingControl and ConnectionManager;
 - a local WAV/LPCM, MP3 and FLAC proxy handed to the M5 through `SetUrlPlayback`;
-- safe first-start volume capped at M5 raw step `3`; a controller's volume or mute sent before the
-  renderer plays is held rather than written, and a held volume can only lower that step;
+- safe first-start volume capped at M5 raw step `3`; later starts in the same renderer session
+  (after pause, stop or a track change) keep the level the speaker is at; a controller's volume or
+  mute sent while the renderer is not playing is held rather than written, and a held volume can
+  only lower the start level;
 - idle/session release so stopped playback does not keep the M5 awake;
 - two Quick Settings tiles: the existing DLNA tile toggles the renderer, while the Radio tile
   starts the last/default station when idle and cycles the shared `station_packs.json` `top3`

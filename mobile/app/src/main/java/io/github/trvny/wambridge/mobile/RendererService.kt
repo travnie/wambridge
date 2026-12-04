@@ -31,6 +31,10 @@ class RendererService : Service(), RendererCallbacks, SamsungWamChannel.Listener
     private var clientUuid: String = ""
     private var ownsPlayback = false
     private var safeVolumeApplied = false
+
+    /** Raw step this renderer session last played at; null until it has played. */
+    private var playedStep: Int? = null
+    private var startBase = SAFE_START_VOLUME
     private val channelLock = Any()
     private val idleLock = Any()
     private var idleRelease: ScheduledFuture<*>? = null
@@ -288,6 +292,8 @@ class RendererService : Service(), RendererCallbacks, SamsungWamChannel.Listener
 
             ownsPlayback = false
             safeVolumeApplied = false
+            playedStep = null
+            startBase = SAFE_START_VOLUME
             lastStatus = "Ready · ${startedRenderer.localAddress.hostAddress}:${startedRenderer.port} → $speakerIp · speaker released"
             setPhase(Phase.RUNNING)
             publish(lastStatus)
@@ -524,8 +530,7 @@ class RendererService : Service(), RendererCallbacks, SamsungWamChannel.Listener
                             } catch (_: Exception) {
                                 // Closing the channel still prevents the adapter from holding resources.
                             } finally {
-                                ownsPlayback = false
-                                safeVolumeApplied = false
+                                endPlayback()
                                 closeWamChannel()
                                 rendererState?.transportState = "STOPPED"
                                 publish("Stream ended · speaker released")
@@ -537,6 +542,18 @@ class RendererService : Service(), RendererCallbacks, SamsungWamChannel.Listener
                 }
             }, STREAM_RELEASE_GRACE_SECONDS, TimeUnit.SECONDS)
         }
+    }
+
+    private fun endPlayback() {
+        // Requests made while it played are on the speaker already; only newer ones bear on a start.
+        if (safeVolumeApplied) {
+            rendererState?.let {
+                it.requestedVolumePercent = null
+                it.requestedMute = null
+            }
+        }
+        ownsPlayback = false
+        safeVolumeApplied = false
     }
 
     private fun stopRenderer(
@@ -602,6 +619,17 @@ class RendererService : Service(), RendererCallbacks, SamsungWamChannel.Listener
     override fun onPlay(rendererStreamUrl: String) = runOnWorker {
         diagnosticHistory.begin(speakerIp)
         cancelIdleRelease()
+        // Choose the start level before the speaker is silenced below.
+        playedStep?.let { played ->
+            if (!ownsPlayback) {
+                val current = runCatching {
+                    SamsungWamChannel.readVolumeRaw(applicationContext, speakerIp)
+                }.getOrNull()
+                startBase = RendererVolume.resumeBase(current, played, SAFE_START_VOLUME)
+            } else if (safeVolumeApplied) {
+                startBase = played
+            }
+        }
         val channel = ensureChannel()
 
         // Old WAM firmware may jump volume while switching into URL playback.
@@ -628,8 +656,9 @@ class RendererService : Service(), RendererCallbacks, SamsungWamChannel.Listener
             val channel = ensureChannel()
             val state = rendererState
             state?.requestedMute?.let(channel::setMute)
-            val step = RendererVolume.startStep(state?.requestedVolumePercent, SAFE_START_VOLUME)
+            val step = RendererVolume.startStep(state?.requestedVolumePercent, startBase)
             channel.setVolumeRaw(step)
+            playedStep = step
             // Report what the speaker got, not what the controller asked for before the start.
             state?.volumePercent = RendererVolume.percent(step)
             safeVolumeApplied = true
@@ -660,8 +689,7 @@ class RendererService : Service(), RendererCallbacks, SamsungWamChannel.Listener
             try {
                 wamChannel?.pause()
             } finally {
-                ownsPlayback = false
-                safeVolumeApplied = false
+                endPlayback()
                 closeWamChannel()
             }
         } else {
@@ -677,8 +705,7 @@ class RendererService : Service(), RendererCallbacks, SamsungWamChannel.Listener
             try {
                 wamChannel?.pause()
             } finally {
-                ownsPlayback = false
-                safeVolumeApplied = false
+                endPlayback()
                 closeWamChannel()
             }
         } else {
@@ -691,7 +718,9 @@ class RendererService : Service(), RendererCallbacks, SamsungWamChannel.Listener
     override fun onVolume(percent: Int) = runOnWorker {
         val normalized = percent.coerceIn(0, 100)
         if (ownsPlayback && safeVolumeApplied) {
-            ensureChannel().setVolumeRaw(RendererVolume.rawStep(normalized))
+            val step = RendererVolume.rawStep(normalized)
+            ensureChannel().setVolumeRaw(step)
+            playedStep = step
         }
         rendererState?.requestedVolumePercent = normalized
         rendererState?.volumePercent = normalized
