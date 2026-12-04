@@ -421,8 +421,8 @@ internal class UpnpRenderer(
         when (action) {
             "SetVolume" -> {
                 val volume = soapValue(request.body, "DesiredVolume").toInt().coerceIn(0, 100)
+                // The callback owns the reported value: a write here could undo the start step's.
                 callbacks.onVolume(volume)
-                state.volumePercent = volume
                 soapOk(out, RENDERING_CONTROL, action)
             }
             "GetVolume" -> soapOk(
@@ -435,7 +435,6 @@ internal class UpnpRenderer(
                 val value = soapValue(request.body, "DesiredMute").lowercase(Locale.ROOT)
                 val muted = value == "1" || value == "true"
                 callbacks.onMute(muted)
-                state.muted = muted
                 soapOk(out, RENDERING_CONTROL, action)
             }
             "GetMute" -> soapOk(
