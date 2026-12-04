@@ -545,15 +545,20 @@ class RendererService : Service(), RendererCallbacks, SamsungWamChannel.Listener
     }
 
     private fun endPlayback() {
-        // Requests made while it played are on the speaker already; only newer ones bear on a start.
-        if (safeVolumeApplied) {
-            rendererState?.let {
-                it.requestedVolumePercent = null
-                it.requestedMute = null
-            }
-        }
+        // A volume asked for while it played is on the speaker already; only newer ones bear on a
+        // start. Mute stays held: SetUrlPlayback clears it on the speaker.
+        if (safeVolumeApplied) rendererState?.requestedVolumePercent = null
         ownsPlayback = false
         safeVolumeApplied = false
+    }
+
+    /** Short timeout on the renderer's own network: Play waits only a few seconds for all of this. */
+    private fun readLevelBeforeStart(): Int? {
+        val target = renderer?.wifiTarget ?: return null
+        return runCatching {
+            SamsungWamChannel.readVolumeRaw(target, speakerIp, START_READ_TIMEOUT_MS)
+        }.onFailure { Log.w(TAG, "Could not read the speaker level before starting", it) }
+            .getOrNull()
     }
 
     private fun stopRenderer(
@@ -619,18 +624,15 @@ class RendererService : Service(), RendererCallbacks, SamsungWamChannel.Listener
     override fun onPlay(rendererStreamUrl: String) = runOnWorker {
         diagnosticHistory.begin(speakerIp)
         cancelIdleRelease()
-        // Choose the start level before the speaker is silenced below.
-        playedStep?.let { played ->
-            if (!ownsPlayback) {
-                val current = runCatching {
-                    SamsungWamChannel.readVolumeRaw(applicationContext, speakerIp)
-                }.getOrNull()
-                startBase = RendererVolume.resumeBase(current, played, SAFE_START_VOLUME)
-            } else if (safeVolumeApplied) {
-                startBase = played
-            }
-        }
         val channel = ensureChannel()
+        // Choose the start level right before the speaker is silenced below. A start that has not
+        // opened its stream yet already left it silent, so that one keeps the base it chose.
+        val played = playedStep
+        if (played != null && !(ownsPlayback && !safeVolumeApplied)) {
+            startBase = RendererVolume.resumeBase(readLevelBeforeStart(), played, SAFE_START_VOLUME)
+            // A request made during the playback being replaced is on the speaker already.
+            if (safeVolumeApplied) rendererState?.requestedVolumePercent = null
+        }
 
         // Old WAM firmware may jump volume while switching into URL playback.
         // Keep it silent through SetUrlPlayback and only lift to the bounded
@@ -897,6 +899,7 @@ class RendererService : Service(), RendererCallbacks, SamsungWamChannel.Listener
         private const val CHANNEL_ID = "wambridge-renderer"
         private const val NOTIFICATION_ID = 5101
         private const val SAFE_START_VOLUME = 3
+        private const val START_READ_TIMEOUT_MS = 1_000
         private const val STREAM_RELEASE_GRACE_SECONDS = 15L
         private const val DESTROY_RELEASE_TIMEOUT_MS = 1_500L
         private const val RADIO_STOP_TIMEOUT_MS = 2_500L

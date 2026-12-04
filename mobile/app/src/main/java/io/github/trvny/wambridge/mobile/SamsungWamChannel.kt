@@ -449,14 +449,27 @@ internal class SamsungWamChannel(
             value.uppercase().filter(Char::isLetterOrDigit)
 
         /** Read the speaker's current raw volume step, on the same 0..30 scale it takes. */
-        fun readVolumeRaw(context: Context, speakerIp: String): Int {
-            val command = Uri.encode("<name>GetVolume</name>")
-            val url = URL("http://$speakerIp:$PORT/UIC?cmd=$command")
+        fun readVolumeRaw(context: Context, speakerIp: String): Int = readVolumeRaw(
+            WifiLan.openHttpConnections(context.applicationContext, volumeUrl(speakerIp)),
+            CONNECT_TIMEOUT_MS,
+        )
+
+        /** The same read on one already chosen network, for a caller with little time. */
+        fun readVolumeRaw(target: WifiLan.Target, speakerIp: String, timeoutMs: Int): Int =
+            readVolumeRaw(
+                sequenceOf(WifiLan.openHttpConnection(target, volumeUrl(speakerIp))),
+                timeoutMs,
+            )
+
+        private fun volumeUrl(speakerIp: String): URL =
+            URL("http://$speakerIp:$PORT/UIC?cmd=${Uri.encode("<name>GetVolume</name>")}")
+
+        private fun readVolumeRaw(connections: Sequence<HttpURLConnection>, timeoutMs: Int): Int {
             var lastError: Exception? = null
-            for (connection in WifiLan.openHttpConnections(context.applicationContext, url)) {
+            for (connection in connections) {
                 connection.apply {
-                    connectTimeout = CONNECT_TIMEOUT_MS
-                    readTimeout = CONNECT_TIMEOUT_MS
+                    connectTimeout = timeoutMs
+                    readTimeout = timeoutMs
                     useCaches = false
                     requestMethod = "GET"
                 }
