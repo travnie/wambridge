@@ -11,8 +11,8 @@ import java.net.URI
 import java.net.URISyntaxException
 import java.net.URL
 import java.util.UUID
-import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.BlockingQueue
+import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -159,13 +159,21 @@ internal class SamsungWamChannel(
         )
     }
 
-    /** Asks on this connection, so the speaker sees no second client. Null if it stays silent. */
+    /**
+     * Asks on this connection, so the speaker sees no second client. `VolumeLevel` also answers
+     * earlier writes, so the last one before a short quiet gap wins. Null if none arrives.
+     */
     fun readVolume(timeoutMs: Long): Int? {
-        val reply = ArrayBlockingQueue<Int>(1)
-        volumeReply = reply
+        val replies = LinkedBlockingQueue<Int>()
+        volumeReply = replies
         try {
             send("GetVolume")
-            return reply.poll(timeoutMs, TimeUnit.MILLISECONDS)
+            val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs)
+            var latest = replies.poll(timeoutMs, TimeUnit.MILLISECONDS) ?: return null
+            while (System.nanoTime() < deadline) {
+                latest = replies.poll(VOLUME_SETTLE_MS, TimeUnit.MILLISECONDS) ?: break
+            }
+            return latest
         } finally {
             volumeReply = null
         }
@@ -344,6 +352,7 @@ internal class SamsungWamChannel(
         private const val PORT = 55001
         private const val CONNECT_TIMEOUT_MS = 3_000
         private const val READ_TIMEOUT_MS = 1_000
+        private const val VOLUME_SETTLE_MS = 250L
         private val METHOD_REGEX = Regex(
             "<method>\\s*([^<]+?)\\s*</method>",
             setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
