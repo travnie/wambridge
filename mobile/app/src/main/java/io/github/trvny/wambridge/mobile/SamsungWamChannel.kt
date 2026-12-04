@@ -170,8 +170,11 @@ internal class SamsungWamChannel(
             send("GetVolume")
             val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs)
             var latest = replies.poll(timeoutMs, TimeUnit.MILLISECONDS) ?: return null
-            while (System.nanoTime() < deadline) {
-                latest = replies.poll(VOLUME_SETTLE_MS, TimeUnit.MILLISECONDS) ?: break
+            val settle = TimeUnit.MILLISECONDS.toNanos(VOLUME_SETTLE_MS)
+            while (true) {
+                val left = deadline - System.nanoTime()
+                if (left <= 0) break
+                latest = replies.poll(minOf(settle, left), TimeUnit.NANOSECONDS) ?: break
             }
             return latest
         } finally {
