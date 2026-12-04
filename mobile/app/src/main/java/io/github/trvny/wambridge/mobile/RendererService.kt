@@ -905,10 +905,14 @@ class RendererService : Service(), RendererCallbacks, SamsungWamChannel.Listener
 
         @Volatile private var liveState: RendererState? = null
 
-        /** The app wrote a level beside the idle renderer: newer than anything a controller held. */
+        /**
+         * The app wrote a level beside the idle renderer: newer than anything a controller held.
+         * One below the safe start is held, or the next start would raise it.
+         */
         fun noteAppVolume(rawStep: Int) {
             liveState?.let {
-                it.requestedVolumePercent = null
+                it.requestedVolumePercent =
+                    RendererVolume.percent(rawStep).takeIf { rawStep < SAFE_START_VOLUME }
                 it.volumePercent = RendererVolume.percent(rawStep)
             }
         }
