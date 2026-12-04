@@ -777,6 +777,10 @@ Measured the same day, all read-only:
   is why `tunein.py` calls `select_tunein()` first.
 - `GetRadioInfo` answers `ok` with `playstatus=stop` and `cpname=Unknown` when nothing is
   selected.
+- A paused TuneIn station also reads `playstatus=stop`, never `pause`: after CPM
+  `SetPlaybackControl pause`, `cpname=TuneIn` and `title` stay. CPM `SetPlaybackControl play`
+  from there resumes the same station at the same volume (measured 2026-12-04 with the desktop
+  `--pause` / `--play`). Desktop `--stop` on TuneIn leaves the same three values.
 - Anonymous reads come back with `user_identifier=public`, and errors arrive as child elements
   (`<errcode>`, `<errmessage>`), both as this file already records.
 
