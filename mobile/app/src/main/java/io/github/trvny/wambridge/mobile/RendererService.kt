@@ -907,7 +907,7 @@ class RendererService : Service(), RendererCallbacks, SamsungWamChannel.Listener
 
         /**
          * The app wrote a level beside the idle renderer: newer than anything a controller held.
-         * One below the safe start is held, or the next start would raise it.
+         * Any level below the safe start is held, or the next start would raise it.
          */
         fun noteAppVolume(rawStep: Int) {
             liveState?.let {

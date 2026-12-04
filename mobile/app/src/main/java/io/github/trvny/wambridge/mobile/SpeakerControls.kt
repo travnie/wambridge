@@ -36,7 +36,7 @@ internal object SpeakerControls {
         }
 
         check(rendererAllows(action, RendererService.phase, RendererService.holdsSpeaker)) {
-            "The DLNA renderer is using the speaker or changing state"
+            "The DLNA renderer has this control for now"
         }
 
         SpeakerSession.whileIdle(appContext) { performIdle(appContext, action) }
