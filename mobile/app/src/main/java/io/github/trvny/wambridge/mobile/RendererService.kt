@@ -19,7 +19,6 @@ import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
-import kotlin.math.roundToInt
 
 class RendererService : Service(), RendererCallbacks, SamsungWamChannel.Listener {
     enum class Phase { STOPPED, STARTING, RUNNING, STOPPING }
@@ -626,7 +625,13 @@ class RendererService : Service(), RendererCallbacks, SamsungWamChannel.Listener
     override fun onStreamOpened() = runOnWorker {
         cancelIdleRelease()
         if (ownsPlayback && !safeVolumeApplied) {
-            ensureChannel().setVolumeRaw(SAFE_START_VOLUME)
+            val channel = ensureChannel()
+            val state = rendererState
+            state?.requestedMute?.let(channel::setMute)
+            val step = RendererVolume.startStep(state?.requestedVolumePercent, SAFE_START_VOLUME)
+            channel.setVolumeRaw(step)
+            // Report what the speaker got, not what the controller asked for before the start.
+            state?.volumePercent = RendererVolume.percent(step)
             safeVolumeApplied = true
         }
         if (ownsPlayback) {
@@ -685,19 +690,19 @@ class RendererService : Service(), RendererCallbacks, SamsungWamChannel.Listener
 
     override fun onVolume(percent: Int) = runOnWorker {
         val normalized = percent.coerceIn(0, 100)
-        val raw = (normalized * 30.0 / 100.0).roundToInt().coerceIn(0, 30)
-        val channel = ensureChannel()
-        channel.setVolumeRaw(raw)
-        safeVolumeApplied = true
+        if (ownsPlayback && safeVolumeApplied) {
+            ensureChannel().setVolumeRaw(RendererVolume.rawStep(normalized))
+        }
+        rendererState?.requestedVolumePercent = normalized
         rendererState?.volumePercent = normalized
-        if (!ownsPlayback) closeWamChannel()
     }
 
     override fun onMute(muted: Boolean) = runOnWorker {
-        val channel = ensureChannel()
-        channel.setMute(muted)
+        if (ownsPlayback && safeVolumeApplied) {
+            ensureChannel().setMute(muted)
+        }
+        rendererState?.requestedMute = muted
         rendererState?.muted = muted
-        if (!ownsPlayback) closeWamChannel()
     }
 
     override fun onPlaybackStarted() = dispatchWamEvent {

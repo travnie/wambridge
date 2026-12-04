@@ -70,6 +70,11 @@ internal class RendererState(val udn: String) {
 
     @Volatile var muted = false
 
+    /** Last volume and mute a controller asked for; null until it has asked. */
+    @Volatile var requestedVolumePercent: Int? = null
+
+    @Volatile var requestedMute: Boolean? = null
+
     @Volatile var lastError = ""
 }
 
