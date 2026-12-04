@@ -552,14 +552,11 @@ class RendererService : Service(), RendererCallbacks, SamsungWamChannel.Listener
         safeVolumeApplied = false
     }
 
-    /** Short timeout on the renderer's own network: Play waits only a few seconds for all of this. */
-    private fun readLevelBeforeStart(): Int? {
-        val target = renderer?.wifiTarget ?: return null
-        return runCatching {
-            SamsungWamChannel.readVolumeRaw(target, speakerIp, START_READ_TIMEOUT_MS)
-        }.onFailure { Log.w(TAG, "Could not read the speaker level before starting", it) }
-            .getOrNull()
-    }
+    /** Short wait: Play allows only a few seconds for the whole start. */
+    private fun readLevelBeforeStart(channel: SamsungWamChannel): Int? = runCatching {
+        requireNotNull(channel.readVolume(START_READ_TIMEOUT_MS)) { "No reply to GetVolume" }
+    }.onFailure { Log.w(TAG, "Could not read the speaker level before starting", it) }
+        .getOrNull()
 
     private fun stopRenderer(
         removeForeground: Boolean = true,
@@ -629,7 +626,7 @@ class RendererService : Service(), RendererCallbacks, SamsungWamChannel.Listener
         // opened its stream yet already left it silent, so that one keeps the base it chose.
         val played = playedStep
         if (played != null && !(ownsPlayback && !safeVolumeApplied)) {
-            startBase = RendererVolume.resumeBase(readLevelBeforeStart(), played, SAFE_START_VOLUME)
+            startBase = RendererVolume.resumeBase(readLevelBeforeStart(channel), played, SAFE_START_VOLUME)
             // A request made during the playback being replaced is on the speaker already.
             if (safeVolumeApplied) rendererState?.requestedVolumePercent = null
         }
@@ -899,7 +896,7 @@ class RendererService : Service(), RendererCallbacks, SamsungWamChannel.Listener
         private const val CHANNEL_ID = "wambridge-renderer"
         private const val NOTIFICATION_ID = 5101
         private const val SAFE_START_VOLUME = 3
-        private const val START_READ_TIMEOUT_MS = 1_000
+        private const val START_READ_TIMEOUT_MS = 1_000L
         private const val STREAM_RELEASE_GRACE_SECONDS = 15L
         private const val DESTROY_RELEASE_TIMEOUT_MS = 1_500L
         private const val RADIO_STOP_TIMEOUT_MS = 2_500L
