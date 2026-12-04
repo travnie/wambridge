@@ -123,7 +123,11 @@ internal object SpeakerRemote {
     ): Map<String, String> {
         require(RendererService.isReasonableIpv4(speakerIp)) { "Invalid M5 IPv4 address" }
         val command = buildCommand(method, arguments, powerOn)
-        val url = URL("http://$speakerIp:$PORT/$apiType?cmd=${Uri.encode(command)}")
+        val target = "/$apiType?cmd=${Uri.encode(command)}"
+        val volume = arguments.firstOrNull { it.name == "volume" }?.value
+        SpeakerSession.shared(speakerIp, method, target, TIMEOUT_MS, volume)
+            ?.let { return namedValues(it, method) }
+        val url = URL("http://$speakerIp:$PORT$target")
         var lastError: Exception? = null
 
         for (connection in WifiLan.openHttpConnections(context.applicationContext, url)) {
@@ -138,8 +142,7 @@ internal object SpeakerRemote {
                     throw IOException("WAM HTTP ${connection.responseCode}")
                 }
                 val body = connection.inputStream.use(::readLimited)
-                responseError(body)?.let { throw IOException("WAM error $it for $method") }
-                return parseNamedValues(body)
+                return namedValues(body, method)
             } catch (error: Exception) {
                 lastError = error
             } finally {
@@ -147,6 +150,11 @@ internal object SpeakerRemote {
             }
         }
         throw lastError ?: IOException("No active Wi-Fi network")
+    }
+
+    private fun namedValues(body: String, method: String): Map<String, String> {
+        responseError(body)?.let { throw IOException("WAM error $it for $method") }
+        return parseNamedValues(body)
     }
 
     private fun buildCommand(

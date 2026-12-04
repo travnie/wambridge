@@ -38,13 +38,17 @@ internal object SpeakerControls {
             "The local adapter currently owns speaker control"
         }
 
+        SpeakerSession.whileIdle(appContext) { performIdle(appContext, action) }
+    }
+
+    private fun performIdle(appContext: Context, action: Action): Outcome {
         val target = SpeakerTarget.resolve(appContext)
-            ?: return@serial Outcome(
+            ?: return Outcome(
                 message = "No WAM speaker found",
                 destination = Destination.SETTINGS,
             )
 
-        when (action) {
+        return when (action) {
             Action.PLAY_PAUSE -> when (SpeakerRemote.toggleNativePlayback(appContext, target)) {
                 SpeakerRemote.PlaybackToggleResult.PAUSED -> {
                     SpeakerStateStore.update {

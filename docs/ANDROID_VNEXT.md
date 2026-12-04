@@ -182,6 +182,23 @@ Pending physical network recovery check:
 - Copy diagnostics
 - controlled Fix connection flow: stop -> rediscover -> probe -> refresh
 
+## Idle control connection
+
+Idle widget, app, TuneIn and sleep-timer commands share one keep-alive connection per action
+([protocol](WAM_PROTOCOL.md#one-connection-per-control-action-measured-2026-12-03)).
+Phone + M5, debug build, 2026-12-04:
+
+- Idle, in-app buttons: volume up/down, mute/unmute, sleep timer 60 min/off with speaker
+  readback, TuneIn preset play and pause. One `55001` socket per tap (pause two), three on
+  0.0.5. The home-screen widget was not tapped; it calls the same `SpeakerControls.perform`.
+- foobar PCM playing: volume up, then down, from the phone. Same helper, control and stream
+  sockets, position continuous. Not checked by ear.
+- DLNA from Neutron: play, pause, resume, next, volume; sleep timer set from the app during
+  playback. No extra `55001` socket seen.
+
+Not from this change: TuneIn pause leaves the M5 in `stop`, so resume fails with
+`TuneIn playback state is unknown: stop` (0.0.5 does the same).
+
 ## Suggested order
 
 Most of the daily-driver layer is shipped. The remaining sequence is deliberately hardware-led:

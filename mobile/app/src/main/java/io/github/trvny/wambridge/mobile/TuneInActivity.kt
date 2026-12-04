@@ -237,8 +237,11 @@ class TuneInActivity : Activity() {
         MobileUi.setStatus(statusView, progress)
         Thread({
             val result = runCatching {
-                val target = resolveSpeaker(verifySaved = false)
-                action(target)
+                SpeakerControlGate.serial {
+                    SpeakerSession.whileIdle(applicationContext) {
+                        action(resolveSpeaker(verifySaved = false))
+                    }
+                }
             }
             runOnUiThread {
                 setButtonsEnabled(true)
