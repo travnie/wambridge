@@ -84,6 +84,13 @@ class StationPackTests(TestCase):
             ),
         )
         self.assertEqual(
+            stations["bbc6"].all_urls,
+            (
+                "https://as-hls-ww-live.akamaized.net/pool_81827798/live/ww/bbc_6music/bbc_6music.isml/bbc_6music-audio=320000.norewind.m3u8",
+                "https://lsn.lv/bbcradio.m3u8?station=bbc_6music&bitrate=320000",
+            ),
+        )
+        self.assertEqual(
             stations["trojka"].all_urls,
             (
                 "http://41.dktr.pl:8000/trojka.ogg",
