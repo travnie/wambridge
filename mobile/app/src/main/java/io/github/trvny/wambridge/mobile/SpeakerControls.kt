@@ -36,7 +36,7 @@ internal object SpeakerControls {
         }
 
         check(rendererAllows(action, RendererService.phase, RendererService.holdsSpeaker)) {
-            "The local adapter currently owns speaker control"
+            "The DLNA renderer is using the speaker or changing state"
         }
 
         SpeakerSession.whileIdle(appContext) { performIdle(appContext, action) }
@@ -96,6 +96,7 @@ internal object SpeakerControls {
 
             Action.MUTE -> {
                 val muted = SpeakerRemote.toggleMute(appContext, target)
+                RendererService.noteAppMute(muted)
                 SpeakerStateStore.update {
                     it.copy(
                         speakerIp = target,
@@ -109,6 +110,7 @@ internal object SpeakerControls {
 
             Action.VOLUME_DOWN -> {
                 val volume = SpeakerRemote.changeVolume(appContext, target, -1)
+                RendererService.noteAppVolume(volume)
                 SpeakerStateStore.update {
                     it.copy(
                         speakerIp = target,
@@ -122,6 +124,7 @@ internal object SpeakerControls {
 
             Action.VOLUME_UP -> {
                 val volume = SpeakerRemote.changeVolume(appContext, target, 1)
+                RendererService.noteAppVolume(volume)
                 SpeakerStateStore.update {
                     it.copy(
                         speakerIp = target,

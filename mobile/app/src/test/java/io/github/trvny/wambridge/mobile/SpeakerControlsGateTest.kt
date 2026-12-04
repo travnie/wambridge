@@ -12,6 +12,7 @@ class SpeakerControlsGateTest {
     fun everythingIsAllowedWithTheRendererOff() {
         SpeakerControls.Action.entries.forEach {
             assertTrue(allows(it, RendererService.Phase.STOPPED, false))
+            assertTrue(allows(it, RendererService.Phase.STOPPED, true))
         }
     }
 

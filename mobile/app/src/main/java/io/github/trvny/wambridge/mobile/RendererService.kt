@@ -34,6 +34,10 @@ class RendererService : Service(), RendererCallbacks, SamsungWamChannel.Listener
             if (changed) notifyStatusObservers()
         }
     private var rendererState: RendererState? = null
+        set(value) {
+            field = value
+            liveState = value
+        }
     private var speakerIp: String = ""
     private var clientUuid: String = ""
     private var ownsPlayback = false
@@ -898,6 +902,24 @@ class RendererService : Service(), RendererCallbacks, SamsungWamChannel.Listener
         /** True while the renderer has a control connection to the speaker. */
         @Volatile var holdsSpeaker = false
             private set
+
+        @Volatile private var liveState: RendererState? = null
+
+        /** The app wrote a level beside the idle renderer: newer than anything a controller held. */
+        fun noteAppVolume(rawStep: Int) {
+            liveState?.let {
+                it.requestedVolumePercent = null
+                it.volumePercent = RendererVolume.percent(rawStep)
+            }
+        }
+
+        /** Held as the next start's mute too: SetUrlPlayback clears it on the speaker. */
+        fun noteAppMute(muted: Boolean) {
+            liveState?.let {
+                it.requestedMute = muted
+                it.muted = muted
+            }
+        }
         @Volatile var lastStatus: String = "Stopped"
             private set
         private val diagnosticHistory = RendererDiagnosticHistory()
