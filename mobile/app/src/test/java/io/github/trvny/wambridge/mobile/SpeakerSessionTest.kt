@@ -102,6 +102,8 @@ class SpeakerSessionTest {
     fun replyForAnotherLevelDoesNotConfirmAVolumeWrite() {
         assertFalse(wamReplyAnswers(body("VolumeLevel", inner = "<volume>3</volume>"), "SetVolume", UUID, "4"))
         assertTrue(wamReplyAnswers(body("VolumeLevel", inner = "<volume>4</volume>"), "SetVolume", UUID, "4"))
+        val refused = body("VolumeLevel", result = "ng", inner = "<volume>3</volume>")
+        assertTrue(wamReplyAnswers(refused, "SetVolume", UUID, "4"))
         assertTrue(wamReplyAnswers(body("MuteStatus"), "SetMute", UUID, null))
         assertTrue(wamReplyAnswers(body("SleepTime"), "SetSleepTimer", UUID, null))
     }

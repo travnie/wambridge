@@ -190,7 +190,10 @@ internal class SpeakerSession(
 private val REPLY_ALIASES = mapOf("SetMute" to "MuteStatus")
 
 private val REPLY_METHOD = Regex("<method>\\s*([^<]+?)\\s*</method>", RegexOption.IGNORE_CASE)
-private val REPLY_RESULT = Regex("<response\\b[^>]*\\bresult\\s*=", RegexOption.IGNORE_CASE)
+private val REPLY_RESULT = Regex(
+    "<response\\b[^>]*\\bresult\\s*=\\s*['\"]([^'\"]*)['\"]",
+    RegexOption.IGNORE_CASE,
+)
 private val REPLY_CLIENT = Regex(
     "<user_identifier>\\s*(?:<!\\[CDATA\\[)?\\s*([^<\\]]+?)\\s*(?:]]>)?\\s*</user_identifier>",
     RegexOption.IGNORE_CASE,
@@ -200,12 +203,13 @@ private val REPLY_VOLUME = Regex("<volume>\\s*([0-9]+)\\s*</volume>", RegexOptio
 /** Tell this command's reply apart from whatever else the speaker says. */
 internal fun wamReplyAnswers(body: String, method: String, clientUuid: String, volume: String?): Boolean {
     val reply = REPLY_METHOD.find(body)?.groupValues?.get(1) ?: return false
-    if (!REPLY_RESULT.containsMatchIn(body)) return false
+    val result = REPLY_RESULT.find(body)?.groupValues?.get(1) ?: return false
     // Every reply carries the asking client's identifier; broadcasts say `public` or name another.
     val client = REPLY_CLIENT.find(body)?.groupValues?.get(1)
     if (!client.equals(clientUuid, ignoreCase = true)) return false
     if (!wamMethodsAgree(method, reply)) return false
-    if (method == "SetVolume") {
+    // A rejection is an answer whatever level it reports.
+    if (method == "SetVolume" && result.equals("ok", ignoreCase = true)) {
         // A reply still in flight for another level must not confirm this one.
         val reported = REPLY_VOLUME.find(body)?.groupValues?.get(1)
         if (reported != null && volume != null && reported != volume) return false

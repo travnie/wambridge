@@ -62,8 +62,8 @@ internal class WamResponseParser {
     }
 
     private companion object {
-        const val MAX_PENDING_BYTES = 1024 * 1024
         const val MAX_BODY_BYTES = 1024 * 1024
+        const val MAX_PENDING_BYTES = MAX_BODY_BYTES + 16 * 1024 // headroom for headers
         val HTTP_PREFIX = "HTTP/".toByteArray(StandardCharsets.US_ASCII)
         val HEADER_END = "\r\n\r\n".toByteArray(StandardCharsets.US_ASCII)
         val STATUS_REGEX = Regex("^HTTP/1\\.[01]\\s+(\\d{3})\\b", RegexOption.IGNORE_CASE)
