@@ -28,8 +28,8 @@ internal object SpeakerRemote {
         }
 
         val status = radio["playstatus"].orEmpty()
-        val command = toggleCommand(status)
-            ?: throw IOException("TuneIn playback state is unknown: ${status.ifBlank { "empty" }}")
+        val command = toggleCommand(cpName, status)
+            ?: throw IOException("$cpName playback state is unknown: ${status.ifBlank { "empty" }}")
         request(
             context,
             speakerIp,
@@ -38,16 +38,22 @@ internal object SpeakerRemote {
             apiType = "CPM",
             powerOn = true,
         )
-        return if (command == "pause") PlaybackToggleResult.PAUSED else PlaybackToggleResult.PLAYING
+        return if (command == CPM_PAUSE) PlaybackToggleResult.PAUSED else PlaybackToggleResult.PLAYING
     }
 
     /** CPM command for a play/pause tap, or null when the reported state is not recognised. */
-    internal fun toggleCommand(playStatus: String): String? = when (playStatus.lowercase(Locale.ROOT)) {
-        "play" -> "pause"
-        // The M5 reports "stop" after a CPM pause, and CPM play resumes the same station from it.
-        "pause", "stop" -> "play"
-        else -> null
-    }
+    internal fun toggleCommand(cpName: String, playStatus: String): String? =
+        when (playStatus.lowercase(Locale.ROOT)) {
+            CPM_PLAY -> CPM_PAUSE
+            CPM_PAUSE -> CPM_PLAY
+            // A TuneIn station paused over CPM reads "stop", and CPM play resumes it. Measured
+            // for TuneIn only, so other providers keep reporting "stop" as unknown.
+            "stop" -> CPM_PLAY.takeIf { cpName.equals("tunein", ignoreCase = true) }
+            else -> null
+        }
+
+    private const val CPM_PLAY = "play"
+    private const val CPM_PAUSE = "pause"
 
     fun toggleMute(context: Context, speakerIp: String): Boolean {
         val muted = readMute(context, speakerIp)
