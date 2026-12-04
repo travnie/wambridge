@@ -108,6 +108,16 @@ build showed 2 per cold start, seek and track change
 ([gate run](https://github.com/travnie/wambridge/pull/307#issuecomment-7386478971)), with no
 clear change in time to `PLAYING`.
 
+Idle reads read back on one keep-alive connection from the PC (2026-12-04, M5, reads only,
+0.02-0.12 s): `GetDeviceId` (CPM) answered `DeviceId`, `GetVolume` `VolumeLevel`, `GetMute`
+`MuteStatus`, `GetPlayStatus` `PlayStatus`, `GetRadioInfo` (CPM) `RadioInfo`, `GetSleepTimer`
+`SleepTime`.
+
+Android's idle controls (`SpeakerSession.kt`) share a connection for those plus `SetVolume`,
+`SetMute` and `SetSleepTimer`; any other command, including CPM `SetPlaybackControl`, goes plain.
+Unlike the desktop, the phone cannot see whether another host holds the speaker: it shares
+whenever its own radio and renderer are idle.
+
 ## URL/PCM playback
 
 The universal path is:

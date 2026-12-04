@@ -182,6 +182,15 @@ Pending physical network recovery check:
 - Copy diagnostics
 - controlled Fix connection flow: stop -> rediscover -> probe -> refresh
 
+## Idle control connection
+
+Idle widget, app, TuneIn and sleep-timer commands share one keep-alive connection per action
+([protocol](WAM_PROTOCOL.md#one-connection-per-control-action-measured-2026-12-03)).
+**Not yet run from a phone.** On the M5:
+
+1. idle: widget volume up/down, mute, TuneIn play/pause, sleep timer set and read;
+2. while foobar PCM plays to the M5: one volume tap from the phone, the foobar stream survives.
+
 ## Suggested order
 
 Most of the daily-driver layer is shipped. The remaining sequence is deliberately hardware-led:

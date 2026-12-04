@@ -10,7 +10,6 @@ import java.net.Socket
 import java.net.URI
 import java.net.URISyntaxException
 import java.net.URL
-import java.nio.charset.StandardCharsets
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -190,17 +189,10 @@ internal class SamsungWamChannel(
             val activeSocket = requireNotNull(socket)
             val command = buildCommand(method, arguments, powerOn)
             val target = "/$apiType?cmd=${Uri.encode(command)}"
-            val request = buildString {
-                append("GET ").append(target).append(" HTTP/1.1\r\n")
-                append("Host: ").append(speakerIp).append(':').append(PORT).append("\r\n")
-                append("mobileUUID: ").append(clientUuid).append("\r\n")
-                append("mobileName: Wireless Audio\r\n")
-                append("mobileVersion: 1.0\r\n")
-                append("Connection: keep-alive\r\n\r\n")
-            }
+            val request = wamMobileRequest(speakerIp, PORT, clientUuid, target)
             try {
                 activeSocket.getOutputStream().apply {
-                    write(request.toByteArray(StandardCharsets.UTF_8))
+                    write(request)
                     flush()
                 }
             } catch (error: IOException) {
@@ -212,7 +204,7 @@ internal class SamsungWamChannel(
 
     private fun drainResponses(activeSocket: Socket) {
         val bytes = ByteArray(8_192)
-        val parser = ResponseParser()
+        val parser = WamResponseParser()
         try {
             val input = BufferedInputStream(activeSocket.getInputStream())
             while (running.get() && !activeSocket.isClosed) {
@@ -325,64 +317,6 @@ internal class SamsungWamChannel(
     private data class Argument(val name: String, val value: String, val kind: Kind)
     private enum class Kind { STR, DEC, CDATA }
 
-    private class ResponseParser {
-        private var pending = ByteArray(0)
-
-        fun feed(bytes: ByteArray, count: Int): List<String> {
-            if (count <= 0) return emptyList()
-            if (pending.size + count > MAX_PENDING_BYTES) {
-                throw IOException("WAM response buffer exceeded limit")
-            }
-            pending += bytes.copyOf(count)
-
-            val bodies = mutableListOf<String>()
-            while (pending.isNotEmpty()) {
-                val statusStart = indexOf(pending, HTTP_PREFIX)
-                if (statusStart < 0) {
-                    if (pending.size > HTTP_PREFIX.size) {
-                        pending = pending.copyOfRange(pending.size - HTTP_PREFIX.size, pending.size)
-                    }
-                    break
-                }
-                if (statusStart > 0) pending = pending.copyOfRange(statusStart, pending.size)
-
-                val headerEnd = indexOf(pending, HEADER_END)
-                if (headerEnd < 0) break
-                val headerText = String(pending, 0, headerEnd, StandardCharsets.ISO_8859_1)
-                val status = STATUS_REGEX.find(headerText)?.groupValues?.getOrNull(1)
-                    ?: throw IOException("WAM response missing HTTP status")
-                val contentLength = CONTENT_LENGTH_REGEX.find(headerText)
-                    ?.groupValues
-                    ?.getOrNull(1)
-                    ?.toIntOrNull()
-                    ?: throw IOException("WAM response missing Content-Length")
-                if (contentLength !in 0..MAX_BODY_BYTES) {
-                    throw IOException("WAM response body too large")
-                }
-
-                val bodyStart = headerEnd + HEADER_END.size
-                val messageEnd = bodyStart + contentLength
-                if (pending.size < messageEnd) break
-                if (status == "200" && contentLength > 0) {
-                    bodies += String(pending, bodyStart, contentLength, StandardCharsets.UTF_8)
-                }
-                pending = pending.copyOfRange(messageEnd, pending.size)
-            }
-            return bodies
-        }
-
-        private fun indexOf(haystack: ByteArray, needle: ByteArray): Int {
-            if (needle.isEmpty() || haystack.size < needle.size) return -1
-            outer@ for (start in 0..haystack.size - needle.size) {
-                for (index in needle.indices) {
-                    if (haystack[start + index] != needle[index]) continue@outer
-                }
-                return start
-            }
-            return -1
-        }
-    }
-
     companion object {
         private val PLAYBACK_EVENTS = listOf(
             "StartPlaybackEvent", "PausePlaybackEvent", "StopPlaybackEvent", "EndPlaybackEvent",
@@ -391,15 +325,6 @@ internal class SamsungWamChannel(
         private const val PORT = 55001
         private const val CONNECT_TIMEOUT_MS = 3_000
         private const val READ_TIMEOUT_MS = 1_000
-        private const val MAX_PENDING_BYTES = 1024 * 1024
-        private const val MAX_BODY_BYTES = 1024 * 1024
-        private val HTTP_PREFIX = "HTTP/".toByteArray(StandardCharsets.US_ASCII)
-        private val HEADER_END = "\r\n\r\n".toByteArray(StandardCharsets.US_ASCII)
-        private val STATUS_REGEX = Regex("^HTTP/1\\.[01]\\s+(\\d{3})\\b", RegexOption.IGNORE_CASE)
-        private val CONTENT_LENGTH_REGEX = Regex(
-            "^Content-Length\\s*:\\s*(\\d+)\\s*$",
-            setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE),
-        )
         private val METHOD_REGEX = Regex(
             "<method>\\s*([^<]+?)\\s*</method>",
             setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
@@ -486,6 +411,10 @@ internal class SamsungWamChannel(
             wifiTarget: WifiLan.Target? = null,
         ): String {
             val command = Uri.encode("<name>GetDeviceId</name>")
+            if (wifiTarget == null) {
+                SpeakerSession.shared(speakerIp, "GetDeviceId", "/CPM?cmd=$command", timeoutMs)
+                    ?.let { return deviceIdFrom(it) }
+            }
             val url = URL("http://$speakerIp:$PORT/CPM?cmd=$command")
             var lastError: Exception? = null
             for (connection in httpConnections(context, url, wifiTarget)) {
@@ -500,9 +429,7 @@ internal class SamsungWamChannel(
                         throw IOException("WAM HTTP ${connection.responseCode}")
                     }
                     val body = connection.inputStream.use { it.bufferedReader().readText() }
-                    val value = DEVICE_ID_REGEX.find(body)?.groupValues?.getOrNull(1)?.trim()
-                        ?: throw IOException("GetDeviceId returned no device_id")
-                    return normalizeDeviceId(value)
+                    return deviceIdFrom(body)
                 } catch (error: Exception) {
                     lastError = error
                 } finally {
@@ -510,6 +437,12 @@ internal class SamsungWamChannel(
                 }
             }
             throw lastError ?: IOException("No active Wi-Fi network")
+        }
+
+        private fun deviceIdFrom(body: String): String {
+            val value = DEVICE_ID_REGEX.find(body)?.groupValues?.getOrNull(1)?.trim()
+                ?: throw IOException("GetDeviceId returned no device_id")
+            return normalizeDeviceId(value)
         }
 
         fun normalizeDeviceId(value: String): String =

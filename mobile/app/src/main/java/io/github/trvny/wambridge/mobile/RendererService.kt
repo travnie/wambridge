@@ -858,7 +858,7 @@ class RendererService : Service(), RendererCallbacks, SamsungWamChannel.Listener
         const val EXTRA_SLEEP_TIMER_SECONDS = "sleep_timer_seconds"
         const val PREFS = "mobile-adapter"
         const val KEY_SPEAKER_IP = "speaker_ip"
-        private const val KEY_CLIENT_UUID = "wam_client_uuid"
+        const val KEY_CLIENT_UUID = "wam_client_uuid"
         private const val KEY_RENDERER_UDN = "renderer_udn"
         private const val CHANNEL_ID = "wambridge-renderer"
         private const val NOTIFICATION_ID = 5101

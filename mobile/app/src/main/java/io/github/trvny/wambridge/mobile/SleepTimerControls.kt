@@ -58,13 +58,11 @@ internal object SleepTimerControls {
                 check(!RadioService.active && !RendererService.busy) {
                     "M5 control owner did not release"
                 }
-                val target = SpeakerTarget.resolve(appContext)
-                    ?: error("No WAM speaker found")
-                val confirmed = SpeakerRemote.setSleepTimer(
-                    appContext,
-                    target,
-                    STANDBY_TIMER_SECONDS,
-                )
+                val confirmed = SpeakerSession.whileIdle(appContext) {
+                    val target = SpeakerTarget.resolve(appContext)
+                        ?: error("No WAM speaker found")
+                    SpeakerRemote.setSleepTimer(appContext, target, STANDBY_TIMER_SECONDS)
+                }
                 SpeakerStateStore.update { it.copy(sleepTimer = confirmed) }
                 Outcome("Standby requested from M5.", confirmed)
             }
@@ -85,9 +83,11 @@ internal object SleepTimerControls {
             var direct: Outcome? = null
             SpeakerControlGate.serial {
                 if (!RadioService.active && !RendererService.busy) {
-                    val target = SpeakerTarget.resolve(context)
-                        ?: error("No WAM speaker found")
-                    val confirmed = SpeakerRemote.setSleepTimer(context, target, seconds)
+                    val confirmed = SpeakerSession.whileIdle(context) {
+                        val target = SpeakerTarget.resolve(context)
+                            ?: error("No WAM speaker found")
+                        SpeakerRemote.setSleepTimer(context, target, seconds)
+                    }
                     SpeakerStateStore.update { it.copy(sleepTimer = confirmed) }
                     direct = Outcome(timerMessage(confirmed), confirmed)
                 }
@@ -109,9 +109,11 @@ internal object SleepTimerControls {
             var direct: Outcome? = null
             SpeakerControlGate.serial {
                 if (!RadioService.active && !RendererService.busy) {
-                    val target = SpeakerTarget.resolve(context)
-                        ?: error("No WAM speaker found")
-                    val confirmed = SpeakerRemote.readSleepTimer(context, target)
+                    val confirmed = SpeakerSession.whileIdle(context) {
+                        val target = SpeakerTarget.resolve(context)
+                            ?: error("No WAM speaker found")
+                        SpeakerRemote.readSleepTimer(context, target)
+                    }
                     SpeakerStateStore.update { it.copy(sleepTimer = confirmed) }
                     direct = Outcome(timerMessage(confirmed), confirmed)
                 }
