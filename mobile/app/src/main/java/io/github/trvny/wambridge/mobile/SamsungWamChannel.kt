@@ -2,6 +2,7 @@ package io.github.trvny.wambridge.mobile
 
 import android.content.Context
 import android.net.Uri
+import android.util.Log
 import java.io.BufferedInputStream
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -11,6 +12,9 @@ import java.net.URI
 import java.net.URISyntaxException
 import java.net.URL
 import java.util.UUID
+import java.util.concurrent.BlockingQueue
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** How long to wait for the local stream server to accept a connection. */
@@ -87,6 +91,7 @@ internal class SamsungWamChannel(
     private val sendLock = Any()
     private var socket: Socket? = null
     private var readerThread: Thread? = null
+    @Volatile private var volumeReply: BlockingQueue<Int>? = null
 
     fun connect() {
         synchronized(sendLock) {
@@ -153,6 +158,53 @@ internal class SamsungWamChannel(
             arguments = listOf(Argument("volume", step.toString(), Kind.DEC)),
             powerOn = true,
         )
+    }
+
+    /**
+     * Asks on this connection, so the speaker sees no second client. `VolumeLevel` also answers
+     * earlier writes, so the last one before a short quiet gap wins. Null if none arrives.
+     */
+    fun readVolume(timeoutMs: Long): Int? {
+        val replies = LinkedBlockingQueue<Int>()
+        volumeReply = replies
+        try {
+            send("GetVolume")
+            val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs)
+            var latest = replies.poll(timeoutMs, TimeUnit.MILLISECONDS) ?: return null
+            val settle = TimeUnit.MILLISECONDS.toNanos(VOLUME_SETTLE_MS)
+            while (true) {
+                val left = deadline - System.nanoTime()
+                if (left <= 0) break
+                latest = replies.poll(minOf(settle, left), TimeUnit.NANOSECONDS) ?: break
+            }
+            return latest
+        } finally {
+            volumeReply = null
+        }
+    }
+
+    /**
+     * SetVolume unmutes the M5, and a SetMute written right behind it can be handled first. So wait
+     * for the speaker to report the new level before muting. No reply in time still mutes.
+     */
+    fun setVolumeMuted(step: Int, timeoutMs: Long) {
+        val replies = LinkedBlockingQueue<Int>()
+        volumeReply = replies
+        try {
+            setVolumeRaw(step)
+            val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs)
+            while (true) {
+                val level = replies.poll(deadline - System.nanoTime(), TimeUnit.NANOSECONDS)
+                if (level == null || level == step) break
+            }
+        } finally {
+            volumeReply = null
+        }
+        // The volume is written by now, so a failed mute must not undo the caller's bookkeeping.
+        // send() closes a broken socket, so the second try reconnects.
+        runCatching { setMute(true) }
+            .recoverCatching { setMute(true) }
+            .onFailure { Log.w("WAMBridgeChannel", "Could not restore mute after SetVolume", it) }
     }
 
     fun setMute(muted: Boolean) {
@@ -240,7 +292,10 @@ internal class SamsungWamChannel(
         if (method.equals("VolumeLevel", ignoreCase = true)) {
             VOLUME_REGEX.find(body)?.groupValues?.getOrNull(1)?.toIntOrNull()
                 ?.takeIf { it in MIN_VOLUME_STEP..MAX_VOLUME_STEP }
-                ?.let { listener?.onVolumeChanged(this, it) }
+                ?.let {
+                    volumeReply?.offer(it)
+                    listener?.onVolumeChanged(this, it)
+                }
         }
         if (method.equals("SleepTime", ignoreCase = true)) {
             listener?.onSleepTimerChanged(
@@ -325,6 +380,7 @@ internal class SamsungWamChannel(
         private const val PORT = 55001
         private const val CONNECT_TIMEOUT_MS = 3_000
         private const val READ_TIMEOUT_MS = 1_000
+        private const val VOLUME_SETTLE_MS = 250L
         private val METHOD_REGEX = Regex(
             "<method>\\s*([^<]+?)\\s*</method>",
             setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
