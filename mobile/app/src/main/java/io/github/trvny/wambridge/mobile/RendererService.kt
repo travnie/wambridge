@@ -552,6 +552,11 @@ class RendererService : Service(), RendererCallbacks, SamsungWamChannel.Listener
         safeVolumeApplied = false
     }
 
+    /** SetVolume clears mute on the M5, so a held mute has to follow it. */
+    private fun applyVolume(channel: SamsungWamChannel, step: Int, muted: Boolean) {
+        if (muted) channel.setVolumeMuted(step, MUTE_AFTER_VOLUME_TIMEOUT_MS) else channel.setVolumeRaw(step)
+    }
+
     /** Short wait: Play allows only a few seconds for the whole start. */
     private fun readLevelBeforeStart(channel: SamsungWamChannel): Int? = runCatching {
         requireNotNull(channel.readVolume(START_READ_TIMEOUT_MS)) { "No reply to GetVolume" }
@@ -655,9 +660,7 @@ class RendererService : Service(), RendererCallbacks, SamsungWamChannel.Listener
             val channel = ensureChannel()
             val state = rendererState
             val step = RendererVolume.startStep(state?.requestedVolumePercent, startBase)
-            channel.setVolumeRaw(step)
-            // SetVolume clears mute on the M5, so a held mute goes after it.
-            if (state?.requestedMute == true) channel.setMute(true)
+            applyVolume(channel, step, state?.requestedMute == true)
             playedStep = step
             // Report what the speaker got, not what the controller asked for before the start.
             state?.volumePercent = RendererVolume.percent(step)
@@ -719,10 +722,7 @@ class RendererService : Service(), RendererCallbacks, SamsungWamChannel.Listener
         val normalized = percent.coerceIn(0, 100)
         if (ownsPlayback && safeVolumeApplied) {
             val step = RendererVolume.rawStep(normalized)
-            val channel = ensureChannel()
-            channel.setVolumeRaw(step)
-            // SetVolume clears mute on the M5.
-            if (rendererState?.requestedMute == true) channel.setMute(true)
+            applyVolume(ensureChannel(), step, rendererState?.requestedMute == true)
             playedStep = step
         }
         rendererState?.requestedVolumePercent = normalized
@@ -902,6 +902,7 @@ class RendererService : Service(), RendererCallbacks, SamsungWamChannel.Listener
         private const val SAFE_START_VOLUME = 3
         private const val START_READ_TIMEOUT_MS = 1_000L
         private const val STREAM_RELEASE_GRACE_SECONDS = 15L
+        private const val MUTE_AFTER_VOLUME_TIMEOUT_MS = 1_000L
         private const val DESTROY_RELEASE_TIMEOUT_MS = 1_500L
         private const val RADIO_STOP_TIMEOUT_MS = 2_500L
         private const val CONTROL_ACTION_TIMEOUT_MS = 5_000L

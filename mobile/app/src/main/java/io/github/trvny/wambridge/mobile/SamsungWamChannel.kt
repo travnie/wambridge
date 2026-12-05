@@ -182,6 +182,26 @@ internal class SamsungWamChannel(
         }
     }
 
+    /**
+     * SetVolume unmutes the M5, and a SetMute written right behind it can be handled first. So wait
+     * for the speaker to report the new level before muting. No reply in time still mutes.
+     */
+    fun setVolumeMuted(step: Int, timeoutMs: Long) {
+        val replies = LinkedBlockingQueue<Int>()
+        volumeReply = replies
+        try {
+            setVolumeRaw(step)
+            val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs)
+            while (true) {
+                val level = replies.poll(deadline - System.nanoTime(), TimeUnit.NANOSECONDS)
+                if (level == null || level == step) break
+            }
+        } finally {
+            volumeReply = null
+        }
+        setMute(true)
+    }
+
     fun setMute(muted: Boolean) {
         send(
             method = "SetMute",
