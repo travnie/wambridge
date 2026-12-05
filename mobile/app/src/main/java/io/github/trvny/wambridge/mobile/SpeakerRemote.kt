@@ -68,7 +68,8 @@ internal object SpeakerRemote {
         return next
     }
 
-    fun changeVolume(context: Context, speakerIp: String, delta: Int): Int {
+    /** [onWrite] runs only if a SetVolume went out, which also unmutes the M5; at either end none does. */
+    fun changeVolume(context: Context, speakerIp: String, delta: Int, onWrite: () -> Unit = {}): Int {
         require(delta != 0) { "Volume delta cannot be zero" }
         val current = readVolume(context, speakerIp)
         val next = (current + delta).coerceIn(MIN_VOLUME, MAX_VOLUME)
@@ -80,6 +81,7 @@ internal object SpeakerRemote {
                 arguments = listOf(Argument("volume", next.toString(), Kind.DEC)),
                 powerOn = true,
             )
+            onWrite()
         }
         return next
     }
