@@ -2,6 +2,7 @@ package io.github.trvny.wambridge.mobile
 
 import android.content.Context
 import android.net.Uri
+import android.util.Log
 import java.io.BufferedInputStream
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -199,7 +200,11 @@ internal class SamsungWamChannel(
         } finally {
             volumeReply = null
         }
-        setMute(true)
+        // The volume is written by now, so a failed mute must not undo the caller's bookkeeping.
+        // send() closes a broken socket, so the second try reconnects.
+        runCatching { setMute(true) }
+            .recoverCatching { setMute(true) }
+            .onFailure { Log.w("WAMBridgeChannel", "Could not restore mute after SetVolume", it) }
     }
 
     fun setMute(muted: Boolean) {
