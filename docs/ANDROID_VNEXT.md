@@ -201,6 +201,23 @@ Resume after a TuneIn pause failed on that build and on 0.0.5: a paused station 
 CPM `play` for TuneIn. Phone + M5, 2026-12-04: two pause/play cycles from the app's Home, each
 confirmed on the speaker, same station and volume.
 
+## DLNA replacement stream and Neutron next
+
+Phone + M5 + Neutron, 2026-12-05; renderer streams were `audio/L16`.
+
+- A second `Play` over a playing stream: on the build of #315, five of six tries ran 70 s, one ended
+  `STOPPED` about 15 s later with the new stream still relaying. Likely a release race, fix and
+  hardware gate in [#317](https://github.com/travnie/wambridge/pull/317).
+- The older build gave one clean try and one different failure (the M5 stopped taking data about
+  30 s into the new stream while `adb` to the phone also dropped; Wi-Fi suspected, unproven), so
+  the two builds are not compared.
+- Neutron's next while playing sends only `SetAVTransportURI`, and the renderer answers `STOPPED`.
+  [AVTransport:1](http://www.upnp.org/specs/av/UPnP-av-AVTransport-v1-Service.pdf) 2.4.1.3 has a
+  playing transport go on with the new URI. Not implemented: today the action only stores the URI.
+  A fix would start it as a replacement stream, the path of the first item.
+- Open: the earlier long-mix `MEDIA_BUFFER_ERROR` dropout (#261). These runs did not cover a FLAC
+  source.
+
 ## Suggested order
 
 Most of the daily-driver layer is shipped. The remaining sequence is deliberately hardware-led:
