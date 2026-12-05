@@ -654,9 +654,10 @@ class RendererService : Service(), RendererCallbacks, SamsungWamChannel.Listener
         if (ownsPlayback && !safeVolumeApplied) {
             val channel = ensureChannel()
             val state = rendererState
-            state?.requestedMute?.let(channel::setMute)
             val step = RendererVolume.startStep(state?.requestedVolumePercent, startBase)
             channel.setVolumeRaw(step)
+            // SetVolume clears mute on the M5, so a held mute goes after it.
+            state?.requestedMute?.let(channel::setMute)
             playedStep = step
             // Report what the speaker got, not what the controller asked for before the start.
             state?.volumePercent = RendererVolume.percent(step)
@@ -718,7 +719,10 @@ class RendererService : Service(), RendererCallbacks, SamsungWamChannel.Listener
         val normalized = percent.coerceIn(0, 100)
         if (ownsPlayback && safeVolumeApplied) {
             val step = RendererVolume.rawStep(normalized)
-            ensureChannel().setVolumeRaw(step)
+            val channel = ensureChannel()
+            channel.setVolumeRaw(step)
+            // SetVolume clears mute on the M5.
+            if (rendererState?.requestedMute == true) channel.setMute(true)
             playedStep = step
         }
         rendererState?.requestedVolumePercent = normalized
