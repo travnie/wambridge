@@ -422,6 +422,10 @@ idle at volume 3 / `muted=off` for its normal automatic standby. The acoustic re
 routed pause was not separately timed; the old ~5 s / ~6 s figures describe the superseded PCM-only
 pause/resume path.
 
+**`SetVolume` unmutes (measured 2026-12-05, idle M5).** From `muted=on`, a `SetVolume` read back
+`muted=off`. To change the level and stay muted, send `SetMute on` after the speaker has reported
+the new level.
+
 ## The speaker's own radio, and reading it
 
 `GetApInfo` returns `ssid`, `mac`, `rssi`, `ch` and `connectiontype`, answers in 0.13 s and
