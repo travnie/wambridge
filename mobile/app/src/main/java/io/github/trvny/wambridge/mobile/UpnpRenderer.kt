@@ -94,6 +94,11 @@ internal class UpnpRenderer(
     private val clientSockets = ConcurrentHashMap.newKeySet<Socket>()
     private val streamSources = ConcurrentHashMap<Socket, HttpURLConnection>()
     private val activeStream = AtomicReference<Socket?>(null)
+
+    /** True while a speaker connection is being served. */
+    val hasActiveStream: Boolean
+        get() = activeStream.get() != null
+
     private val streamLifecycleLock = Any()
     private val stopRelayReport = AtomicReference<(() -> Unit)?>(null)
     private val streamPath = "/stream/${UUID.randomUUID().toString().replace("-", "")}"
