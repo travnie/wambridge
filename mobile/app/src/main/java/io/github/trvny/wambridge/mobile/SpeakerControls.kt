@@ -111,8 +111,10 @@ internal object SpeakerControls {
             Action.VOLUME_DOWN -> {
                 var wrote = false
                 val volume = SpeakerRemote.changeVolume(appContext, target, -1) { wrote = true }
-                RendererService.noteAppVolume(volume)
-                if (wrote) RendererService.noteAppMute(false)
+                if (wrote) {
+                    RendererService.noteAppVolume(volume)
+                    RendererService.noteAppMute(false)
+                }
                 SpeakerStateStore.update {
                     it.copy(
                         speakerIp = target,
@@ -128,8 +130,10 @@ internal object SpeakerControls {
             Action.VOLUME_UP -> {
                 var wrote = false
                 val volume = SpeakerRemote.changeVolume(appContext, target, 1) { wrote = true }
-                RendererService.noteAppVolume(volume)
-                if (wrote) RendererService.noteAppMute(false)
+                if (wrote) {
+                    RendererService.noteAppVolume(volume)
+                    RendererService.noteAppMute(false)
+                }
                 SpeakerStateStore.update {
                     it.copy(
                         speakerIp = target,
