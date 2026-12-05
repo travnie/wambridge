@@ -26,7 +26,18 @@ class RendererService : Service(), RendererCallbacks, SamsungWamChannel.Listener
     @Volatile private var renderer: UpnpRenderer? = null
     private val diagnosticSourceLock = Any()
     private var wamChannel: SamsungWamChannel? = null
+        set(value) {
+            val changed = (field == null) != (value == null)
+            field = value
+            holdsSpeaker = value != null
+            // The app's volume buttons follow this, and not every release publishes a status.
+            if (changed) notifyStatusObservers()
+        }
     private var rendererState: RendererState? = null
+        set(value) {
+            field = value
+            liveState = value
+        }
     private var speakerIp: String = ""
     private var clientUuid: String = ""
     private var ownsPlayback = false
@@ -464,7 +475,7 @@ class RendererService : Service(), RendererCallbacks, SamsungWamChannel.Listener
 
     private fun runSleepTimerTask(action: () -> Unit) {
         try {
-            action()
+            SpeakerControlGate.serial(action)
         } catch (error: Exception) {
             SpeakerStateStore.update {
                 it.copy(
@@ -921,6 +932,32 @@ class RendererService : Service(), RendererCallbacks, SamsungWamChannel.Listener
             get() = phase == Phase.STARTING || phase == Phase.STOPPING
         val busy: Boolean
             get() = phase != Phase.STOPPED
+
+        /** True while the renderer has a control connection to the speaker. */
+        @Volatile var holdsSpeaker = false
+            private set
+
+        @Volatile private var liveState: RendererState? = null
+
+        /**
+         * The app wrote a level beside the idle renderer: newer than anything a controller held.
+         * Any level below the safe start is held, or the next start would raise it.
+         */
+        fun noteAppVolume(rawStep: Int) {
+            liveState?.let {
+                it.requestedVolumePercent =
+                    RendererVolume.percent(rawStep).takeIf { rawStep < SAFE_START_VOLUME }
+                it.volumePercent = RendererVolume.percent(rawStep)
+            }
+        }
+
+        /** Held as the next start's mute too: SetUrlPlayback clears it on the speaker. */
+        fun noteAppMute(muted: Boolean) {
+            liveState?.let {
+                it.requestedMute = muted
+                it.muted = muted
+            }
+        }
         @Volatile var lastStatus: String = "Stopped"
             private set
         private val diagnosticHistory = RendererDiagnosticHistory()

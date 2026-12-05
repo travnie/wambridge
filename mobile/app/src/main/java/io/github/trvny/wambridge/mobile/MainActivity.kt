@@ -63,7 +63,7 @@ class MainActivity : Activity() {
     private var speakerStateSubscription: AutoCloseable? = null
     private var rendererStatusSubscription: AutoCloseable? = null
     private var physicalPresetSubscription: AutoCloseable? = null
-    private val speakerControlButtons = mutableListOf<Button>()
+    private val speakerControlButtons = mutableMapOf<Button, SpeakerControls.Action>()
     private var speakerControlRunning = false
 
     private val autoDiscoveryGeneration = AtomicInteger()
@@ -235,7 +235,7 @@ class MainActivity : Activity() {
             kind: MobileUi.ButtonKind = MobileUi.ButtonKind.SECONDARY,
         ): Button = MobileUi.button(this, label, kind) {
             runSpeakerControl(action, homeStatusView)
-        }.also { speakerControlButtons += it }
+        }.also { speakerControlButtons[it] = action }
 
         nowPlaying.addView(MobileUi.row(this).apply {
             setPadding(0, MobileUi.dp(this@MainActivity, 14), 0, 0)
@@ -1541,11 +1541,14 @@ class MainActivity : Activity() {
     }
 
     private fun refreshSpeakerControlButtons() {
-        setSpeakerControlsEnabled(!RendererService.busy && !speakerControlRunning)
-    }
-
-    private fun setSpeakerControlsEnabled(enabled: Boolean) {
-        speakerControlButtons.forEach { MobileUi.setEnabled(it, enabled) }
+        speakerControlButtons.forEach { (button, action) ->
+            val allowed = SpeakerControls.rendererAllows(
+                action,
+                RendererService.phase,
+                RendererService.holdsSpeaker,
+            )
+            MobileUi.setEnabled(button, allowed && !speakerControlRunning)
+        }
     }
 
     private fun requestQuickSettingsTile(

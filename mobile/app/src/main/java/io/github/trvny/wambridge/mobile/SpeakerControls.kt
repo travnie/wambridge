@@ -7,7 +7,8 @@ import android.content.Intent
  * One owner for speaker-control routing used by the app and home-screen widget.
  *
  * Radio owns the WAM channel while it is active, the renderer must not be
- * interrupted, and only the idle case may issue direct speaker commands.
+ * interrupted, and direct speaker commands need the channel to be free: all of
+ * them with the renderer off, volume and mute also while it is on but idle.
  */
 internal object SpeakerControls {
     enum class Action { PLAY_PAUSE, MUTE, VOLUME_DOWN, VOLUME_UP }
@@ -34,11 +35,22 @@ internal object SpeakerControls {
             return@serial Outcome()
         }
 
-        check(!RendererService.busy) {
-            "The local adapter currently owns speaker control"
+        check(rendererAllows(action, RendererService.phase, RendererService.holdsSpeaker)) {
+            "The DLNA renderer has this control for now"
         }
 
         SpeakerSession.whileIdle(appContext) { performIdle(appContext, action) }
+    }
+
+    /** Play/pause stays with the renderer while it is on: it could start TuneIn under it. */
+    fun rendererAllows(
+        action: Action,
+        phase: RendererService.Phase,
+        holdsSpeaker: Boolean,
+    ): Boolean = when (phase) {
+        RendererService.Phase.STOPPED -> true
+        RendererService.Phase.RUNNING -> action != Action.PLAY_PAUSE && !holdsSpeaker
+        RendererService.Phase.STARTING, RendererService.Phase.STOPPING -> false
     }
 
     private fun performIdle(appContext: Context, action: Action): Outcome {
@@ -84,6 +96,7 @@ internal object SpeakerControls {
 
             Action.MUTE -> {
                 val muted = SpeakerRemote.toggleMute(appContext, target)
+                RendererService.noteAppMute(muted)
                 SpeakerStateStore.update {
                     it.copy(
                         speakerIp = target,
@@ -96,11 +109,17 @@ internal object SpeakerControls {
             }
 
             Action.VOLUME_DOWN -> {
-                val volume = SpeakerRemote.changeVolume(appContext, target, -1)
+                var wrote = false
+                val volume = SpeakerRemote.changeVolume(appContext, target, -1) { wrote = true }
+                if (wrote) {
+                    RendererService.noteAppVolume(volume)
+                    RendererService.noteAppMute(false)
+                }
                 SpeakerStateStore.update {
                     it.copy(
                         speakerIp = target,
                         volume = volume,
+                        muted = if (wrote) false else it.muted,
                         status = "Volume $volume",
                         lastError = null,
                     )
@@ -109,11 +128,17 @@ internal object SpeakerControls {
             }
 
             Action.VOLUME_UP -> {
-                val volume = SpeakerRemote.changeVolume(appContext, target, 1)
+                var wrote = false
+                val volume = SpeakerRemote.changeVolume(appContext, target, 1) { wrote = true }
+                if (wrote) {
+                    RendererService.noteAppVolume(volume)
+                    RendererService.noteAppMute(false)
+                }
                 SpeakerStateStore.update {
                     it.copy(
                         speakerIp = target,
                         volume = volume,
+                        muted = if (wrote) false else it.muted,
                         status = "Volume $volume",
                         lastError = null,
                     )

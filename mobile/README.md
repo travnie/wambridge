@@ -38,7 +38,8 @@ The Android adapter provides:
 - an in-app speaker remote plus three home-screen widget choices: a compact DLNA toggle,
   a full remote and a configurable 1×1 station button backed by the shared `top3` pack;
   the app and remote widget share play/pause, mute and raw-volume routing for radio and
-  native speaker playback;
+  native speaker playback; with the DLNA renderer on but not holding the speaker, volume and mute
+  still work, play/pause stays with the renderer. A volume step that changes the level unmutes, as on the speaker (at either end of the range nothing is sent);
 - optional launcher-icon hiding;
 - native TuneIn preset browsing and safe playback through the speaker CPM API, with station
   artwork/metadata when TuneIn exposes it and play/pause, mute, raw-volume and confirmed Stop
