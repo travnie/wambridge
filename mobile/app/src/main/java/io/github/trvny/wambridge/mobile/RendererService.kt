@@ -538,7 +538,8 @@ class RendererService : Service(), RendererCallbacks, SamsungWamChannel.Listener
                         SpeakerControlGate.serial {
                             // A replaced stream can report closed after its successor reported
                             // open, arming this behind the cancel. The successor's own close arms
-                            // it again. Checked inside the gate: waiting for it takes time.
+                            // it again. Checked after acquiring the gate: a stream can open while
+                            // this task waits for it.
                             if (renderer?.hasActiveStream == true) {
                                 ExtendedRelayDiagnostics.timeline.record("Idle release skipped: stream active")
                                 return@serial
