@@ -535,7 +535,14 @@ class RendererService : Service(), RendererCallbacks, SamsungWamChannel.Listener
                 try {
                     worker.execute {
                         if (destroyed || !ownsPlayback) return@execute
+                        // A replaced stream can report closed after its successor reported open,
+                        // arming this behind the cancel. The successor's own close arms it again.
+                        if (renderer?.hasActiveStream == true) {
+                            ExtendedRelayDiagnostics.timeline.record("Idle release skipped: stream active")
+                            return@execute
+                        }
                         SpeakerControlGate.serial {
+                            ExtendedRelayDiagnostics.timeline.record("Idle release")
                             try {
                                 wamChannel?.pause()
                             } catch (_: Exception) {
