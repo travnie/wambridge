@@ -31,6 +31,10 @@ class RendererService : Service(), RendererCallbacks, SamsungWamChannel.Listener
     private var clientUuid: String = ""
     private var ownsPlayback = false
     private var safeVolumeApplied = false
+
+    /** Raw step this renderer session last played at; null until it has played. */
+    private var playedStep: Int? = null
+    private var startBase = SAFE_START_VOLUME
     private val channelLock = Any()
     private val idleLock = Any()
     private var idleRelease: ScheduledFuture<*>? = null
@@ -288,6 +292,8 @@ class RendererService : Service(), RendererCallbacks, SamsungWamChannel.Listener
 
             ownsPlayback = false
             safeVolumeApplied = false
+            playedStep = null
+            startBase = SAFE_START_VOLUME
             lastStatus = "Ready · ${startedRenderer.localAddress.hostAddress}:${startedRenderer.port} → $speakerIp · speaker released"
             setPhase(Phase.RUNNING)
             publish(lastStatus)
@@ -524,8 +530,7 @@ class RendererService : Service(), RendererCallbacks, SamsungWamChannel.Listener
                             } catch (_: Exception) {
                                 // Closing the channel still prevents the adapter from holding resources.
                             } finally {
-                                ownsPlayback = false
-                                safeVolumeApplied = false
+                                endPlayback()
                                 closeWamChannel()
                                 rendererState?.transportState = "STOPPED"
                                 publish("Stream ended · speaker released")
@@ -538,6 +543,25 @@ class RendererService : Service(), RendererCallbacks, SamsungWamChannel.Listener
             }, STREAM_RELEASE_GRACE_SECONDS, TimeUnit.SECONDS)
         }
     }
+
+    private fun endPlayback() {
+        // A volume asked for while it played is on the speaker already; only newer ones bear on a
+        // start. Mute stays held: SetUrlPlayback clears it on the speaker.
+        if (safeVolumeApplied) rendererState?.requestedVolumePercent = null
+        ownsPlayback = false
+        safeVolumeApplied = false
+    }
+
+    /** SetVolume clears mute on the M5, so a held mute has to follow it. */
+    private fun applyVolume(channel: SamsungWamChannel, step: Int, muted: Boolean) {
+        if (muted) channel.setVolumeMuted(step, MUTE_AFTER_VOLUME_TIMEOUT_MS) else channel.setVolumeRaw(step)
+    }
+
+    /** Short wait: Play allows only a few seconds for the whole start. */
+    private fun readLevelBeforeStart(channel: SamsungWamChannel): Int? = runCatching {
+        requireNotNull(channel.readVolume(START_READ_TIMEOUT_MS)) { "No reply to GetVolume" }
+    }.onFailure { Log.w(TAG, "Could not read the speaker level before starting", it) }
+        .getOrNull()
 
     private fun stopRenderer(
         removeForeground: Boolean = true,
@@ -603,6 +627,14 @@ class RendererService : Service(), RendererCallbacks, SamsungWamChannel.Listener
         diagnosticHistory.begin(speakerIp)
         cancelIdleRelease()
         val channel = ensureChannel()
+        // Choose the start level right before the speaker is silenced below. A start that has not
+        // opened its stream yet already left it silent, so that one keeps the base it chose.
+        val played = playedStep
+        if (played != null && !(ownsPlayback && !safeVolumeApplied)) {
+            startBase = RendererVolume.resumeBase(readLevelBeforeStart(channel), played, SAFE_START_VOLUME)
+            // A request made during the playback being replaced is on the speaker already.
+            if (safeVolumeApplied) rendererState?.requestedVolumePercent = null
+        }
 
         // Old WAM firmware may jump volume while switching into URL playback.
         // Keep it silent through SetUrlPlayback and only lift to the bounded
@@ -627,9 +659,9 @@ class RendererService : Service(), RendererCallbacks, SamsungWamChannel.Listener
         if (ownsPlayback && !safeVolumeApplied) {
             val channel = ensureChannel()
             val state = rendererState
-            state?.requestedMute?.let(channel::setMute)
-            val step = RendererVolume.startStep(state?.requestedVolumePercent, SAFE_START_VOLUME)
-            channel.setVolumeRaw(step)
+            val step = RendererVolume.startStep(state?.requestedVolumePercent, startBase)
+            applyVolume(channel, step, state?.requestedMute == true)
+            playedStep = step
             // Report what the speaker got, not what the controller asked for before the start.
             state?.volumePercent = RendererVolume.percent(step)
             safeVolumeApplied = true
@@ -660,8 +692,7 @@ class RendererService : Service(), RendererCallbacks, SamsungWamChannel.Listener
             try {
                 wamChannel?.pause()
             } finally {
-                ownsPlayback = false
-                safeVolumeApplied = false
+                endPlayback()
                 closeWamChannel()
             }
         } else {
@@ -677,8 +708,7 @@ class RendererService : Service(), RendererCallbacks, SamsungWamChannel.Listener
             try {
                 wamChannel?.pause()
             } finally {
-                ownsPlayback = false
-                safeVolumeApplied = false
+                endPlayback()
                 closeWamChannel()
             }
         } else {
@@ -691,7 +721,9 @@ class RendererService : Service(), RendererCallbacks, SamsungWamChannel.Listener
     override fun onVolume(percent: Int) = runOnWorker {
         val normalized = percent.coerceIn(0, 100)
         if (ownsPlayback && safeVolumeApplied) {
-            ensureChannel().setVolumeRaw(RendererVolume.rawStep(normalized))
+            val step = RendererVolume.rawStep(normalized)
+            applyVolume(ensureChannel(), step, rendererState?.requestedMute == true)
+            playedStep = step
         }
         rendererState?.requestedVolumePercent = normalized
         rendererState?.volumePercent = normalized
@@ -868,7 +900,9 @@ class RendererService : Service(), RendererCallbacks, SamsungWamChannel.Listener
         private const val CHANNEL_ID = "wambridge-renderer"
         private const val NOTIFICATION_ID = 5101
         private const val SAFE_START_VOLUME = 3
+        private const val START_READ_TIMEOUT_MS = 1_000L
         private const val STREAM_RELEASE_GRACE_SECONDS = 15L
+        private const val MUTE_AFTER_VOLUME_TIMEOUT_MS = 1_000L
         private const val DESTROY_RELEASE_TIMEOUT_MS = 1_500L
         private const val RADIO_STOP_TIMEOUT_MS = 2_500L
         private const val CONTROL_ACTION_TIMEOUT_MS = 5_000L
