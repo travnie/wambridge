@@ -213,7 +213,8 @@ Phone + M5 + Neutron, 2026-12-05; renderer streams were `audio/L16`.
   the two builds are not compared.
 - Neutron's next while playing sends only `SetAVTransportURI`, and the renderer answers `STOPPED`.
   [AVTransport:1](http://www.upnp.org/specs/av/UPnP-av-AVTransport-v1-Service.pdf) 2.4.1.3 has a
-  playing transport go on with the new URI. Not implemented; it uses the replacement path above.
+  playing transport go on with the new URI. Not implemented: today the action only stores the URI.
+  A fix would start it as a replacement stream, the path of the first item.
 - Open: the earlier long-mix `MEDIA_BUFFER_ERROR` dropout (#261). These runs did not cover a FLAC
   source.
 

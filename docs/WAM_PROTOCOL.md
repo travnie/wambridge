@@ -424,7 +424,8 @@ pause/resume path.
 
 **`SetVolume` unmutes (measured 2026-12-05, idle M5).** From `muted=on`, a `SetVolume` read back
 `muted=off`. To change the level and stay muted, send `SetMute on` after the speaker has reported
-the new level.
+the new level. Not a pause for URL/PCM: there `SetMute on` made the M5 close its HTTP pull (PR #112,
+under [Standby and the front LED](#standby-and-the-front-led)).
 
 ## The speaker's own radio, and reading it
 
