@@ -165,11 +165,11 @@ jobs:
             }
           }
           if (-not $downloaded) {
-            # Unmodified SDK mirror, pinned to the SDK-2026-10-01 commit.
-            if ($sdkVersion -ne "2026-10-01") {
+            # Unmodified SDK mirror, pinned to the SDK-2026-12-03-v2 commit (matches the current official archive).
+            if ($sdkVersion -ne "2026-12-03") {
               throw "No verified SDK mirror for version $sdkVersion"
             }
-            $mirrorSha = "9e4823ee802dfb704de1ce42401b48b407a54180"
+            $mirrorSha = "17400711e3b770505de113936eb32caa9e9a8ad3"
             New-Item -ItemType Directory -Force external/foobar-sdk | Out-Null
             Invoke-WebRequest `
               -Uri "https://codeload.github.com/reupen/foobar2000-sdk-unmodified/zip/$mirrorSha" `
