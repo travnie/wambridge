@@ -4,6 +4,8 @@
 
 Android-first adapter for exposing Samsung WAM speakers to mobile players without changing the existing WAM Bridge playback/research code.
 
+[![Download APK from release](https://img.shields.io/badge/Download%20APK%20from%20release-238636?style=for-the-badge&logo=android&logoColor=white)](https://github.com/travnie/wambridge/releases/tag/latest)
+
 ## Scope
 
 - Uses measured WAM behavior as a protocol specification, not as a code dependency.

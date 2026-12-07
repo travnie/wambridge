@@ -51,7 +51,9 @@ result: complete track at wall-clock speed, controls, next track and clean
 shutdown. Validate each path separately against the
 [protocol acceptance checklist](docs/WAM_PROTOCOL.md#safety-and-acceptance).
 
-## Status: working [rolling release](https://github.com/travnie/wambridge/releases/tag/latest)
+## Status: working rolling release
+
+[![Download foobar component and APK](https://img.shields.io/badge/Download%20foobar%20component%20and%20APK-238636?style=for-the-badge&logo=github&logoColor=white)](https://github.com/travnie/wambridge/releases/tag/latest)
 
 Both paths play audio on real hardware. The foobar component passed its full
 physical checklist on 2026-08-02: a complete 213-second track start to finish at
@@ -112,7 +114,9 @@ checklists and publishing instructions, use the [documentation index](docs/READM
 ## Foobar2000 output
 
 Normal rolling release:
-[`latest`](https://github.com/travnie/wambridge/releases/tag/latest), rebuilt whenever tested
+[![Release downloads](https://img.shields.io/badge/Release%20downloads-238636?style=for-the-badge&logo=github&logoColor=white)](https://github.com/travnie/wambridge/releases/tag/latest)
+
+The `latest` tag is rebuilt whenever tested
 `main` moves. It is a regular GitHub Release, not a pre-release. The tag and download links
 stay put while the component/APK assets are replaced from the same commit. The displayed
 version still comes from `version` in `pyproject.toml`; Android `versionCode` keeps rising
