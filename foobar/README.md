@@ -24,6 +24,8 @@ experiments belong in [the component design notes](../docs/FOOBAR_PLUGIN.md) and
 FFmpeg is bundled inside the component helper artifact; a source checkout and Python virtual
 environment are not required after installation.
 
+[![Download rolling release](https://img.shields.io/badge/Download%20rolling%20release-238636?style=for-the-badge&logo=foobar2000&logoColor=white)](https://github.com/travnie/wambridge/releases/tag/latest)
+
 ## Install a development build
 
 Download `foo_out_wam-x64` from a successful Build workflow, extract it and open
