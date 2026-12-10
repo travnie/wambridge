@@ -400,7 +400,3 @@ py -m unittest discover -s tests -v
 <i>❝4004 was the name given to the first microprocessor by Intel.❞</i>
 <!--ENDS_HERE_QUOTE_README-->
 <!-- markdownlint-enable MD033 -->
-
-## Python package / PyPI
-
-The Python CLI distribution is `wambridge` (the import and command names stay unchanged). The existing [Release workflow](.github/workflows/release.yml) builds and publishes it to PyPI **only for fixed versioned releases**, not the continuously refreshed `latest` APK/foobar release. After its first PyPI upload: `uv tool install wambridge`. See the [publishing guide](docs/PUBLISHING.md) for Trusted Publishing setup.
