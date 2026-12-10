@@ -1,3 +1,7 @@
+# Python package / PyPI
+
+The Python CLI distribution is `wambridge` (the import and command names stay unchanged). The existing [Release workflow](.github/workflows/release.yml) builds and publishes it to PyPI **only for fixed versioned releases**, not the continuously refreshed `latest` APK/foobar release. After its first PyPI upload: `uv tool install wambridge`.
+
 # Publishing WAM Bridge on PyPI
 
 Distribution: `wambridge` (formerly `trvny-wambridge`). Python imports and CLI commands remain `wambridge`, `wambridge-control`, `wambridge-events`, `wambridge-pcm` and `wambridge-share`.
