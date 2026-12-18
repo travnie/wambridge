@@ -397,6 +397,6 @@ py -m unittest discover -s tests -v
 
 <!-- markdownlint-disable MD033 -->
 <!--STARTS_HERE_QUOTE_README-->
-<i>❝In a relationship, you need somebody who's going to call you out, not somebody who's going to let everything slide. You need somebody who doesn't want to live without you, but can. Not somebody that is dependent, but somebody who is stronger with you. A relationship is two people, not one — Elizabeth Olsen❞</i>
+<i>❝There was a time when AMD and Intel CPUs used the same socket (Socket 7) and could run on the same motherboard.❞</i>
 <!--ENDS_HERE_QUOTE_README-->
 <!-- markdownlint-enable MD033 -->
