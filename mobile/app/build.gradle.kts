@@ -34,6 +34,7 @@ val syncStationPacks = tasks.register<Copy>("syncStationPacks") {
 android {
     namespace = "io.github.trvny.wambridge.mobile"
     compileSdk = 37
+    compileSdkMinor = 2
 
     defaultConfig {
         applicationId = "trvny.wambridge.mobile"
