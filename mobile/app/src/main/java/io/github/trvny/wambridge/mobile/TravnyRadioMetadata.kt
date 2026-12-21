@@ -6,16 +6,16 @@ import java.net.URI
 import java.net.URL
 import org.json.JSONObject
 
-private const val TRAVNY_METADATA_URL = "https://travny-radio.taild44c6c.ts.net/api/now.json"
-private const val TRAVNY_ARTWORK_ORIGIN = "https://travny-radio.taild44c6c.ts.net"
+private const val TRAVNY_METADATA_URL = "https://radio-bartek.taild44c6c.ts.net/api/now.json"
+private const val TRAVNY_ARTWORK_ORIGIN = "https://radio-bartek.taild44c6c.ts.net"
 private const val TRAVNY_REFRESH_MS = 15_000L
 private const val TRAVNY_TIMEOUT_MS = 5_000
 private val TRAVNY_COVER_PATH = Regex("^/artwork/[a-f0-9]{20}\\.(?:jpg|png)$")
 
 internal fun isTravnyRadioStream(raw: String): Boolean {
     val uri = runCatching { URI(raw) }.getOrNull() ?: return false
-    return uri.host?.lowercase() in setOf("radio.bartek.lol", "travny-radio.taild44c6c.ts.net") &&
-        uri.path == "/radio.mp3" &&
+    return uri.host?.lowercase() in setOf("radio.bartek.lol", "radio-bartek.taild44c6c.ts.net") &&
+        uri.path in setOf("/radiobartek.mp3", "/radio.mp3") &&
         uri.scheme.equals("https", ignoreCase = true)
 }
 
@@ -25,7 +25,7 @@ internal fun hasTravnyRadioMetadata(station: MobileRadioStation): Boolean =
 internal fun isTravnyRadioArtworkUrl(raw: String): Boolean {
     val uri = runCatching { URI(raw) }.getOrNull() ?: return false
     return uri.scheme.equals("https", ignoreCase = true) &&
-        uri.host.equals("travny-radio.taild44c6c.ts.net", ignoreCase = true) &&
+        uri.host.equals("radio-bartek.taild44c6c.ts.net", ignoreCase = true) &&
         TRAVNY_COVER_PATH.matches(uri.path.orEmpty()) &&
         uri.rawQuery == null && uri.rawFragment == null
 }

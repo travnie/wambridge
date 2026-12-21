@@ -25,14 +25,14 @@ class TravnyRadioMetadataTest {
 
         assertEquals("Trikk - Marazul", poll.nowPlaying.title)
         assertEquals(
-            "https://travny-radio.taild44c6c.ts.net/artwork/0123456789abcdefabcd.jpg",
+            "https://radio-bartek.taild44c6c.ts.net/artwork/0123456789abcdefabcd.jpg",
             poll.nowPlaying.artworkUrl,
         )
         assertEquals(15_000L, poll.refreshAfterMs)
         assertTrue(isTravnyRadioArtworkUrl(poll.nowPlaying.artworkUrl!!))
         assertFalse(isTravnyRadioArtworkUrl("https://untrusted.example/artwork/0123456789abcdefabcd.jpg"))
         assertFalse(isTravnyRadioArtworkUrl(
-            "https://travny-radio.taild44c6c.ts.net/artwork/0123456789abcdefabcd.jpg?redirect=1",
+            "https://radio-bartek.taild44c6c.ts.net/artwork/0123456789abcdefabcd.jpg?redirect=1",
         ))
     }
 
@@ -53,7 +53,7 @@ class TravnyRadioMetadataTest {
 
     @Test
     fun rejectsMetadataFromRetiredPlaybackSession() {
-        val source = "https://travny-radio.taild44c6c.ts.net/radio.mp3"
+        val source = "https://radio-bartek.taild44c6c.ts.net/radiobartek.mp3"
         assertTrue(metadataPollMatchesSession("travny", "TRAVNY", source, source, 1L, 1L))
         assertFalse(metadataPollMatchesSession("travny", "travny", source, source, 1L, 2L))
         assertFalse(metadataPollMatchesSession("travny", "bbc1", source, source, 1L, 1L))
@@ -66,7 +66,7 @@ class TravnyRadioMetadataTest {
             hasTravnyRadioMetadata(
                 MobileRadioStation(
                     "travny",
-                    listOf("https://travny-radio.taild44c6c.ts.net/radio.mp3"),
+                    listOf("https://radio-bartek.taild44c6c.ts.net/radiobartek.mp3"),
                 ),
             ),
         )
@@ -89,7 +89,7 @@ class TravnyRadioMetadataTest {
             "mixed",
             listOf(
                 "https://example.org/other.mp3",
-                "https://travny-radio.taild44c6c.ts.net/radio.mp3",
+                "https://radio-bartek.taild44c6c.ts.net/radiobartek.mp3",
             ),
         )
         assertTrue(hasTravnyRadioMetadata(mixed))
