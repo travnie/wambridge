@@ -52,12 +52,22 @@ internal fun radioStationSourceSummary(station: MobileRadioStation): String {
     }
 }
 
+// Hosts that stopped answering; saved copies would otherwise keep them forever.
+private val MOVED_RADIO_URLS = mapOf(
+    "https://travny-radio.taild44c6c.ts.net/radio.mp3" to
+        "https://radio-bartek.taild44c6c.ts.net/radiobartek.mp3",
+)
+
+private fun followMovedUrls(station: MobileRadioStation): MobileRadioStation =
+    station.copy(urls = station.urls.map { MOVED_RADIO_URLS[it] ?: it }.distinct())
+
 internal fun mergeRadioStations(
     saved: List<MobileRadioStation>,
     bundled: List<MobileRadioStation>,
     hiddenBundledAliases: Set<String> = emptySet(),
 ): List<MobileRadioStation> {
-    val savedByAlias = saved.associateBy { it.alias.lowercase() }
+    val current = saved.map(::followMovedUrls)
+    val savedByAlias = current.associateBy { it.alias.lowercase() }
     val hidden = hiddenBundledAliases.mapTo(mutableSetOf()) { it.lowercase() }
     val merged = bundled.mapNotNull { station ->
         val key = station.alias.lowercase()
@@ -73,7 +83,7 @@ internal fun mergeRadioStations(
         }
     }.toMutableList()
     val bundledAliases = bundled.mapTo(mutableSetOf()) { it.alias.lowercase() }
-    merged += saved.filterNot { it.alias.lowercase() in bundledAliases }
+    merged += current.filterNot { it.alias.lowercase() in bundledAliases }
     return merged
 }
 
