@@ -96,4 +96,27 @@ class TravnyRadioMetadataTest {
         assertFalse(isTravnyRadioStream(mixed.urls.first()))
         assertTrue(isTravnyRadioStream(mixed.urls.last()))
     }
+
+    @Test
+    fun savedStationsFollowTheMovedHost() {
+        val merged = mergeRadioStations(
+            saved = listOf(
+                MobileRadioStation(
+                    "travny",
+                    listOf(
+                        "https://travny-radio.taild44c6c.ts.net/radio.mp3",
+                        "https://example.org/fallback.mp3",
+                    ),
+                ),
+            ),
+            bundled = emptyList(),
+        )
+        assertEquals(
+            listOf(
+                "https://radio-bartek.taild44c6c.ts.net/radiobartek.mp3",
+                "https://example.org/fallback.mp3",
+            ),
+            merged.single().urls,
+        )
+    }
 }
