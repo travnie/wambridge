@@ -166,7 +166,7 @@ wambridge --forget M5
 
 - Tested Shape M5 firmware: raw API volume steps `0..30`; values above 30 are silently clamped to maximum while still returning success.
 - Model-aware percentage conversion not yet implemented, so treat volume arguments as raw M5 steps: `3` is approximately 10 percent, `6` approximately 20 percent, `30` maximum.
-- Old WAM firmware may jump to a high level while switching to URL playback: WAM Bridge mutes the speaker, starts the stream with 1.5 seconds of silence and then applies the requested bounded step after decoding begins.
+- Old WAM firmware may jump to a high level while switching to URL playback: WAM Bridge mutes the speaker, then applies the requested bounded step after decoding begins.
 
 Choose a cautious explicit level:
 
