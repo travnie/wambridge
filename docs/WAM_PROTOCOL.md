@@ -3,6 +3,51 @@
 Measured facts for a physical Samsung Shape M5. Keep path-specific observations separate:
 what is true for share/DLNA is not automatically true for `SetUrlPlayback` PCM streams.
 
+## Index
+
+Section, then the API methods it mentions.
+
+- [Test device](#test-device)
+- [Current path summary](#current-path-summary): `SetUrlPlayback`, `SetSharePlaybackControl`, `GetApInfo`, `SetPlaybackControl`
+- [TCP 55001 and client identity](#tcp-55001-and-client-identity)
+  - [One connection per control action (measured 2026-12-03)](#one-connection-per-control-action-measured-2026-12-03): `GetSpkName`, `GetDeviceId`, `GetFunc`, `SetVolume`, `SetSleepTimer`, `SetMute`, `GetRadioInfo`, `GetVolume`, `GetMute`, `GetPlayStatus`, `GetSleepTimer`, `SetPlaybackControl`
+- [URL/PCM playback](#urlpcm-playback): `SetUrlPlayback`
+  - [Two playback paths, and the mistake of treating them as one](#two-playback-paths-and-the-mistake-of-treating-them-as-one): `SetUrlPlayback`, `SetFunc`
+  - [Submode](#submode): `SetUrlPlayback`
+  - [One encoder per PCM input](#one-encoder-per-pcm-input)
+  - [Protocol markers](#protocol-markers)
+- [Speaker transport versus host output clock](#speaker-transport-versus-host-output-clock)
+  - [Speaker-facing transport](#speaker-facing-transport)
+  - [Measured audio delay: about six seconds](#measured-audio-delay-about-six-seconds)
+  - [Foobar-facing accounting](#foobar-facing-accounting)
+- [Share/DLNA finite-file playback](#sharedlna-finite-file-playback): `SetSharePlaybackControl`
+  - [Formats measured through share playback](#formats-measured-through-share-playback)
+- [Streams and lengths](#streams-and-lengths): `SetUrlPlayback`
+- [Volume](#volume): `GetVolume`, `SetVolume`, `SetMute`
+- [The speaker's own radio, and reading it](#the-speakers-own-radio-and-reading-it): `GetApInfo`, `GetNetworkInfo`, `GetWifiInfo`, `GetSoftwareVersion`
+- [Standby and the front LED](#standby-and-the-front-led): `GetPowerStatus`, `GetLedStatus`, `GetStandbyMode`, `GetMute`, `GetFunc`, `GetVolume`, `GetApInfo`
+  - [The M5 reaches standby on its own](#the-m5-reaches-standby-on-its-own): `SetUrlPlayback`, `GetPowerSaving`, `GetAutoPowerDown`
+  - [`GetMute` is the LED, without a human](#getmute-is-the-led-without-a-human): `GetMute`, `SetMute`, `SetUrlPlayback`, `SetSleepTimer`, `GetSleepTimer`, `GetPowerSaving`, `GetAutoPowerDown`
+  - [What kept it lit — SOLVED 2026-08-16](#what-kept-it-lit--solved-2026-08-16): `SetPlaybackControl`, `SetUrlPlayback`
+- [No AVTransport renderer](#no-avtransport-renderer)
+- [Still unknown](#still-unknown): `SetPlaybackControl`
+  - [Three sources, none of them automatically right](#three-sources-none-of-them-automatically-right)
+- [What the official app can say, and we cannot](#what-the-official-app-can-say-and-we-cannot): `GetFeature`
+  - [Presets and radio browsing - the gap that is actually blocking something](#presets-and-radio-browsing---the-gap-that-is-actually-blocking-something): `GetPresetList`, `SetPlayPreset`, `SetRemovePreset`, `GetCurrentRadioList`, `GetUpperRadioList`, `SetSavePreset`, `SetMovePreset`, `GetGenreStations`
+  - [A second power lever, on the port we already hold open](#a-second-power-lever-on-the-port-we-already-hold-open): `SetSleepTimer`, `SetNetworkStandByMode`, `GetNetworkStandByMode`, `GetApInfo`, `GetMute`
+  - [Content providers and search](#content-providers-and-search): `GetCpList`, `GetCpInfo`, `GetCpSubmenu`, `SetSelectCpSubmenu`, `SetCpService`, `GetStationData`, `GetGenreStations`, `SetCreateNewStation`, `SetDeleteStation`, `GetPresetList`, `GetRadioInfo`, `SetPlaybackControl`
+  - [Sound shaping](#sound-shaping): `GetAudioQuality`, `SetAudioQuality`, `GetEQBass`, `GetWooferLevel`, `GetEQTreble`, `GetRearLevel`, `GetEQBalance`, `GetEQDrc`, `GetCurrentEQMode`, `GetGroupName`
+  - [Walking the radio tree](#walking-the-radio-tree): `SetSelectRadio`, `GetCurrentRadioList`, `GetSelectRadioList`, `GetUpperRadioList`, `GetStationData`, `SetUrlPlayback`, `SetStopPlayback`, `GetFunc`, `GetPlayStatus`, `GetVolume`, `SetVolume`, `SetFunc`, `GetMusicInfo`, `SetPlaybackControl`
+  - [Searching the catalogue by name](#searching-the-catalogue-by-name): `GetUpperRadioList`, `SetSelectRadio`, `SetCpService`, `GetCpSubmenu`, `GetCurrentRadioList`, `GetCpList`, `GetGenreStations`, `SetDeleteStation`, `SetUrlPlayback`
+  - [What can and cannot go under the physical Radio button](#what-can-and-cannot-go-under-the-physical-radio-button): `SetCreateNewStation`, `SetSavePreset`, `SetUrlPlayback`, `GetStationData`, `SetPlayPreset`
+  - [`StopPlaybackEvent` is an acknowledgement, not an error (measured 2026-08-25)](#stopplaybackevent-is-an-acknowledgement-not-an-error-measured-2026-08-25): `SetPlayPreset`, `GetRadioInfo`, `GetPresetList`, `SetUrlPlayback`, `GetStationData`, `SetRemovePreset`
+  - [`RadioList (error 60)` is transient, not a stuck cursor (measured 2026-08-28)](#radiolist-error-60-is-transient-not-a-stuck-cursor-measured-2026-08-28): `GetUpperRadioList`, `SetSelectRadio`, `GetCurrentRadioList`, `GetSelectRadioList`
+  - [Standby-now hardware pass 2026-09-23](#standby-now-hardware-pass-2026-09-23): `SetSleepTimer`, `GetSleepTimer`
+  - [The three presets behind the physical Radio button](#the-three-presets-behind-the-physical-radio-button): `SetPlayPreset`, `SetSavePreset`, `SetRemovePreset`, `SetMovePreset`, `SetSelectRadio`, `GetCurrentRadioList`, `GetSelectRadioList`, `GetUpperRadioList`
+  - [Adopting any of this, safest first](#adopting-any-of-this-safest-first): `GetCurrentEQMode`, `GetEQBass`, `GetEQTreble`, `GetEQBalance`, `GetEQDrc`, `GetWooferLevel`, `GetRearLevel`, `GetAudioQuality`, `GetSpeakerStatus`, `GetPlayStatus`, `GetAvSourceAll`, `GetLed`, `GetBatteryStatus`, `GetGroupName`, `GetAlarmInfo`, `SetSelectRadio`, `GetCurrentRadioList`, `GetSelectRadioList`, `GetUpperRadioList`, `GetStationData`, `SetNetworkStandByMode`, `SetEQBass`, `SetEQTreble`, `SetEQBalance`, `SetEQDrc`, `SetWooferLevel`, `SetRearLevel`, `SetSavePreset`, `SetRemovePreset`, `SetMovePreset`, `SetCreateNewStation`, `SetDeleteStation`, `SetGroup`, `SetUngroup`, `SetMultispkGroup`, `SetStereo`, `SetMultichGroup`, `SetBuyer`, `SetSwuServerType`, `SetUartOnOff`, `SetShopMode`, `SetLocale`, `SetSwuTestServer`, `SetBtDut`, `SetDebugMode`, `SetSpeakerTime`, `SetManualSpeakerUpgrade`, `SetAp`, `SetApManual`, `SetIpInfo`
+  - [The full vocabulary](#the-full-vocabulary): `GetEQMode`, `SetMultiHopSetting`, `GetEQTreble`, `SetMultiPlaybackControl`, `GetFeature`, `GetFunc`, `GetGenreStations`, `GetGroupName`, `SetNewFolderPlaybackControl`, `GetHtsMainInfo`, `SetNewPlaylistPlaybackControl`, `SetPartyMode`, `GetHtsVolume`, `SetPlaybackControl`, `GetIcon`, `SetPlayCpPlaylistTrack`, `GetKPI`, `SetPlayFolder`, `GetLed`, `SetPlaylistPlaybackControl`, `GetLinkMateOutput`, `SetPlayPreset`, `GetMainInfo`, `SetPlaySelect`, `GetMultiHopCount`, `SetPreviousTrack`, `GetMultiHopInfo`, `SetQueuelist`, `GetMultiHopSetting`, `SetAcmMode`, `SetRadioAutoPlay`, `GetMusicInfo`, `SetAlarmInfo`, `SetRearLevel`, `GetMusicListByCategory`, `SetAlarmOnOff`, `SetRemovePreset`, `GetMusicListByID`, `SetAp`, `SetRepeatMode`, `GetMusicListByMultiID`, `SetApManual`, `SetRMServerType`, `GetMusicListBySongs`, `SetAudioQuality`, `SetSavePreset`, `GetMute`, `SetAudioUI`, `SetSearchTime`, `GetMyPlaylists`, `SetAutoUpdate`, `SetSelectAmazonCp`, `GetNetworkStandByMode`, `SetBtDut`, `SetSelectCpSubmenu`, `GetPlayStatus`, `SetBuyer`, `SetSelectRadio`, `GetPresetList`, `SetChVolMultich`, `SetSettings`, `GetRadioInfo`, `SetContinueListen`, `SetSharePlaybackControl`, `GetRearLevel`, `SetCpService`, `SetShopMode`, `GetAcmMode`, `GetRepeatMode`, `SetCreateNewStation`, `SetShuffleMode`, `GetAlarmInfo`, `GetRMServerType`, `SetDebugMode`, `SetSignIn`, `GetAlarmSoundList`, `GetSelectRadioList`, `SetDeleteStation`, `SetSignOut`, `GetApInfo`, `GetSettings`, `SetDeviceInfoForKPI`, `SetSkipCurrentTrack`, `GetApList`, `GetShopMode`, `SetDms`, `SetSleepTimer`, `GetApPasswordInfo`, `GetShuffleMode`, `SetEQBalance`, `SetSpeakerTime`, `GetAudioQuality`, `GetSleepTimer`, `SetEQBass`, `SetSpkName`, `GetAudioUI`, `GetSoftwareVersion`, `SetEQDrc`, `SetStartApp`, `GetAutoUpdate`, `GetSpeakerBuyer`, `SetEQTreble`, `SetStereo`, `GetAvSourceAll`, `GetSpeakerStatus`, `SetEqualizeVolMultich`, `SetSwuServerType`, `GetAvSourceInGroup`, `GetSpeakerWifiRegion`, `SetFolderPlaybackByArtistControlSetSwuTestServer`, `GetBatteryStatus`, `GetSpkName`, `SetFolderPlaybackControl`, `SetTesttoneChVolMultich`, `GetBtDut`, `GetStationData`, `SetFunc`, `SetToggleShuffle`, `GetBuyer`, `GetStereo`, `SetGroup`, `SetTrickMode`, `GetCaptcha`, `GetSubSoftwareVersion`, `SetGroupName`, `SetUartOnOff`, `GetChVolMultich`, `GetSwuServerType`, `SetHtsMultispkGroup`, `SetUngroup`, `GetCpInfo`, `GetSwuTestServer`, `SetHtsMute`, `SetUsbPlaybackControl`, `GetCpList`, `GetUartOnOff`, `SetHtsUngroup`, `SetUsbRepeatMode`, `GetCpPlayerPlaylist`, `GetUpperRadioList`, `SetHtsVolume`, `SetUsbTrickMode`, `GetCpSubmenu`, `GetUsbRepeatMode`, `SetIcon`, `SetVoiceText`, `GetCurrentEQMode`, `GetValidAppVersion`, `SetIpInfo`, `SetVolume`, `GetCurrentMultiQueuelist`, `GetVolume`, `SetKPI`, `SetVVIPMasterSpk`, `GetCurrentPlaylist`, `GetVVIPMasterSpk`, `SetLed`, `SetWooferLevel`, `GetCurrentPlayTime`, `GetWheel`, `SetLikeMix`, `GetCurrentQueuelist`, `GetWooferLevel`, `SetLikeStatus`, `GetCurrentRadioList`, `SetLikeStatusSelected`, `GetDebugMode`, `SetLinkMateOutput`, `GetDeviceId`, `SetLocale`, `GetDmsList`, `SetManualSpeakerUpgrade`, `GetEQBalance`, `SetMovePreset`, `GetEQBass`, `SetMultichGroup`, `GetEQDrc`, `SetMultiHopPairingMode`
+- [Safety and acceptance](#safety-and-acceptance)
+
 ## Test device
 
 - model: `SPK-WAM550`
