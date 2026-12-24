@@ -10,22 +10,16 @@
 Windows-first bridge for streaming audio over Wi-Fi to Samsung Wireless Audio
 Multiroom speakers, including Shape M5 (`WAM550`/`WAM551`).
 
-The CLI serves a tokenized local stream and starts it through Samsung's
-`SetUrlPlayback` API. The foobar2000 output component sends whatever foobar is
-playing, including internet radio. Finite share/DLNA playback is available
-through `wambridge-share` and foobar's **Send to WAM (Share)** track context menu,
-outside the normal PCM output path. The CLI path is hardware-validated; the
-foobar context-menu integration still needs a physical M5 pass.
+- CLI: serves a tokenized local stream, starts it through Samsung's `SetUrlPlayback` API; hardware-validated.
+- foobar2000 output component: sends whatever foobar is playing, including internet radio.
+- Finite share/DLNA playback: `wambridge-share` and foobar's **Send to WAM (Share)** track context menu, outside the normal PCM output path; the foobar context-menu integration still needs a physical M5 pass.
 
-Everything here was measured against one physical Shape M5 (`SPK-WAM550`,
-firmware `WAM550WWB-3117.1`). Other models in the family are untested.
+Measured against one physical Shape M5 (`SPK-WAM550`, firmware `WAM550WWB-3117.1`); other models in the family are untested.
 
 ## Speaker compatibility
 
-WAM Bridge uses Samsung's local UIC/CPM API on TCP `55001`; URL playback
-uses `SetUrlPlayback` to make the speaker pull an HTTP audio stream.
-Shared API support makes other models plausible candidates, but does not
-establish working audio, timing or controls.
+- Samsung local UIC/CPM API on TCP `55001`; URL playback uses `SetUrlPlayback` to make the speaker pull an HTTP audio stream.
+- Shared API support makes other models plausible candidates, but does not establish working audio, timing or controls.
 
 | Model | Evidence and WAM Bridge status |
 | --- | --- |
@@ -35,92 +29,50 @@ establish working audio, timing or controls.
 | Selected Multiroom soundbars, e.g. `HW-K650` / `HW-MS650` | API used by [K650](https://github.com/macbury/ha_samsung_multi_room) and [Multiroom](https://github.com/DaveGut/DEPRECATED-SmartThings_Samsung-WiFi-Audio-Unofficial) integrations. Candidates; WAM Bridge playback untested. |
 | Other brands or devices without this Samsung API | Require a separate transport implementation. Wi-Fi or DLNA support alone is insufficient. |
 
-Without owning another model, compare its protocol captures, integration code,
-firmware notes and codec support. Owner-supplied read-only API responses can
-confirm individual commands; they cannot confirm audible playback. External
-integration support is evidence to investigate, not a WAM Bridge support claim.
-
-Model-specific differences may include volume range, standby, events, codecs and
-buffering. The measured M5 uses raw volume steps `0..30`; the K650 integration
-documents `0..100`. Do not assume one model's volume scale applies to another.
-An API `ok` response alone does not prove that audio plays.
-
-To mark a model as tested, record its exact model and firmware, playback path
-(Android radio/renderer, foobar PCM or Share), format and a physical playback
-result: complete track at wall-clock speed, controls, next track and clean
-shutdown. Validate each path separately against the
-[protocol acceptance checklist](docs/WAM_PROTOCOL.md#safety-and-acceptance).
+- Without owning another model: compare its protocol captures, integration code, firmware notes and codec support.
+- Owner-supplied read-only API responses can confirm individual commands; they cannot confirm audible playback.
+- External integration support is evidence to investigate, not a WAM Bridge support claim.
+- Model-specific differences may include volume range, standby, events, codecs and buffering.
+- Measured M5: raw volume steps `0..30`; the K650 integration documents `0..100`. Do not assume one model's volume scale applies to another.
+- An API `ok` response alone does not prove that audio plays.
+- To mark a model as tested, record: exact model and firmware, playback path (Android radio/renderer, foobar PCM or Share), format, physical playback result (complete track at wall-clock speed, controls, next track, clean shutdown).
+- Validate each path separately against the [protocol acceptance checklist](docs/WAM_PROTOCOL.md#safety-and-acceptance).
 
 ## Status: working rolling release
 
 [![Download foobar component and APK](https://img.shields.io/badge/Download%20foobar%20component%20and%20APK-238636?style=for-the-badge&logo=github&logoColor=white)](https://github.com/travnie/wambridge/releases/tag/latest)
 
-Both paths play audio on real hardware. The foobar component passed its full
-physical checklist on 2026-08-02: a complete 213-second track start to finish at
-a median 1.00x with every sample between 0.9x and 1.1x, seek, pause and resume,
-an unattended transition into the next track, internet radio across a 44.1 to
-48 kHz switch, and a clean shutdown leaving no FFmpeg or helper behind.
-
-A full-track M5 recheck on 2026-10-21 did **not** reproduce that stability on the
-then-current connection. Runs on 2026-11-22 and 2026-12-03 were back at wall-clock pace
-on instruments, without explaining those stalls; see the
-[physical M5 status](foobar/README.md#physical-m5-checklist).
+- Both paths play audio on real hardware.
+- foobar component passed its full physical checklist on 2026-08-02: complete 213-second track at median 1.00x, every sample between 0.9x and 1.1x, seek, pause and resume, unattended transition into the next track, internet radio across a 44.1 to 48 kHz switch, clean shutdown leaving no FFmpeg or helper behind.
+- Full-track M5 recheck on 2026-10-21 did **not** reproduce that stability on the then-current connection; runs on 2026-11-22 and 2026-12-03 were back at wall-clock pace on instruments, without explaining those stalls. See the [physical M5 status](foobar/README.md#physical-m5-checklist).
 
 What works:
 
-- SSDP discovery, saved devices resolved by stable device ID, playback control,
-  custom radio stations and native TuneIn presets from the CLI.
-- Android adapter with automatic speaker discovery, Wi-Fi handoff recovery, UPnP renderer,
-  Quick Settings tile and widgets, plus native TuneIn browsing with artwork and speaker-side
-  playback controls.
+- SSDP discovery, saved devices resolved by stable device ID, playback control, custom radio stations and native TuneIn presets from the CLI.
+- Android adapter with automatic speaker discovery, Wi-Fi handoff recovery, UPnP renderer, Quick Settings tile and widgets, plus native TuneIn browsing with artwork and speaker-side playback controls.
 - foobar2000 2.x x64 output: `f32le → FFmpeg FLAC → local HTTP → speaker`.
-- `Playback → WAM Bridge` with emergency stop, Stop & mute, sleep timer and raw volume
-  steps, plus a [control panel](foobar/README.md#control-panel) with a speaker volume slider.
+- `Playback → WAM Bridge` with emergency stop, Stop & mute, sleep timer and raw volume steps, plus a [control panel](foobar/README.md#control-panel) with a speaker volume slider.
 - Configuration through `%LOCALAPPDATA%\WAMBridge\foobar.ini`.
 
 ### The one limitation worth knowing before you install
 
-**The last end-to-end FLAC measurement was 6.7 seconds, before the host buffer was
-cut by another two seconds.** On 2026-08-27 the physical M5 stayed stable with
-`buffer_extra=0`: the host queue held about 1.9 s instead of 3.9 s. A fresh
-ear-to-clock total has not been measured yet, so the old 6.7 s figure is historical
-rather than a claim about current stock behavior.
-
-The 2026-08-02 full-track run showed wall-clock playback and a stable seekbar, but
-the 2026-10-21 baseline recheck did not reproduce that result (249-second tracks
-took 305–310 seconds with stalls). Runs on 2026-11-22 and
-2026-12-03 kept pace, but the cause is unknown, so long-term full-track reliability
-is not established.
-**Pause/resume use the speaker's raw-volume command on the existing `55001` connection**
-(hardware-validated on 2026-08-28), with paced PCM silence as fallback.
-With `hardware_volume=1`, the volume slider also routes to the speaker.
-**Stop and skip still have transport lifecycle costs** and require physical
-M5 validation before changing the release/handover protocol. Lowering the
-bitrate worsened prebuffering in older measurements; it is not a safe latency fix.
-Callback timing instrumentation and a before/after report are described in
-[`tools/wam-probes/README.md`](tools/wam-probes/README.md).
-Everything else is documented honestly, including the approaches that failed:
-
-- helper isolation (PR #2) and the output clock (PR #21) are merged,
-- manual pacing (PR #4) and the large share experiment (PR #7) are closed, with
-  their measured conclusions kept.
-
-Current architecture, failed approaches and continuation notes are in
-[`docs/DEVELOPMENT_STATUS.md`](docs/DEVELOPMENT_STATUS.md). Measured protocol
-facts from a physical `SPK-WAM550` are in
-[`docs/WAM_PROTOCOL.md`](docs/WAM_PROTOCOL.md). For the maintained guides,
-checklists and publishing instructions, use the [documentation index](docs/README.md).
+- **Last end-to-end FLAC measurement: 6.7 s, predating the further two-second host-buffer cut.** Historical figure, not a claim about current stock behavior; a fresh ear-to-clock total has not been measured yet.
+- 2026-08-27: physical M5 stable with `buffer_extra=0`; host queue held about 1.9 s instead of 3.9 s.
+- 2026-08-02 full-track run: wall-clock playback and a stable seekbar; the 2026-10-21 baseline recheck did not reproduce that result (249-second tracks took 305–310 seconds with stalls). Runs on 2026-11-22 and 2026-12-03 kept pace, but the cause is unknown, so long-term full-track reliability is not established.
+- **Pause/resume use the speaker's raw-volume command on the existing `55001` connection** (hardware-validated on 2026-08-28), with paced PCM silence as fallback. With `hardware_volume=1`, the volume slider also routes to the speaker.
+- **Stop and skip still have transport lifecycle costs** and require physical M5 validation before changing the release/handover protocol. Lowering the bitrate worsened prebuffering in older measurements; it is not a safe latency fix.
+- Callback timing instrumentation and a before/after report: [`tools/wam-probes/README.md`](tools/wam-probes/README.md).
+- Everything else documented honestly, failed approaches included: helper isolation (PR #2) and the output clock (PR #21) merged; manual pacing (PR #4) and the large share experiment (PR #7) closed, measured conclusions kept.
+- Current architecture, failed approaches and continuation notes: [`docs/DEVELOPMENT_STATUS.md`](docs/DEVELOPMENT_STATUS.md). Measured protocol facts from a physical `SPK-WAM550`: [`docs/WAM_PROTOCOL.md`](docs/WAM_PROTOCOL.md). Maintained guides, checklists and publishing instructions: [documentation index](docs/README.md).
 
 ## Foobar2000 output
 
 Normal rolling release:
 [![Release downloads](https://img.shields.io/badge/Release%20downloads-238636?style=for-the-badge&logo=github&logoColor=white)](https://github.com/travnie/wambridge/releases/tag/latest)
 
-The `latest` tag is rebuilt whenever tested
-`main` moves. It is a regular GitHub Release, not a pre-release. The tag and download links
-stay put while the component/APK assets are replaced from the same commit. The displayed
-version still comes from `version` in `pyproject.toml`; Android `versionCode` keeps rising
-independently for upgrades.
+- `latest` tag rebuilt whenever tested `main` moves; a regular GitHub Release, not a pre-release.
+- Tag and download links stay put while the component/APK assets are replaced from the same commit.
+- Displayed version still comes from `version` in `pyproject.toml`; Android `versionCode` keeps rising independently for upgrades.
 
 Each rolling release contains:
 
@@ -129,12 +81,8 @@ Each rolling release contains:
 - a source archive
 - one R8 mapping for the current APK, useful for deobfuscating crash traces; its filename includes the APK SHA-256 (not for installation)
 
-The existing `latest` release also carries the frozen, one-time
-`wambridge-r8-legacy-20261103.zip` backup of all five mappings from before this
-policy. This historical asset is **not regenerated** for a newly created release.
-Rolling updates replace the active mapping and discard superseded rolling-only
-mappings. Fixed, versioned releases retain their matching mapping permanently.
-This avoids creating an archive on every commit.
+- The existing `latest` release also carries the frozen, one-time `wambridge-r8-legacy-20261103.zip` backup of all five mappings from before this policy; this historical asset is **not regenerated** for a newly created release.
+- Rolling updates replace the active mapping and discard superseded rolling-only mappings; fixed, versioned releases retain their matching mapping permanently. This avoids creating an archive on every commit.
 
 Open the `.fb2k-component` file with foobar2000 2.x x64, then select:
 
@@ -142,14 +90,10 @@ Open the `.fb2k-component` file with foobar2000 2.x x64, then select:
 Preferences → Playback → Output → Samsung M5 (Wi-Fi)
 ```
 
-This project is built primarily against one physical M5. The core transport has
-repeated hardware validation and Android now covers discovery, renderer/radio controls,
-MediaSession, widgets and speaker-side sleep controls, but other Shape models remain largely
-untested and some hardware-specific follow-up is still documented. If you own a Shape speaker
-and were looking for exactly this, read the limitation above and the release notes first.
-
-Configuration, known limitations and the physical checklist are documented in
-[`foobar/README.md`](foobar/README.md).
+- Built primarily against one physical M5; the core transport has repeated hardware validation.
+- Android covers discovery, renderer/radio controls, MediaSession, widgets and speaker-side sleep controls; other Shape models remain largely untested and some hardware-specific follow-up is still documented.
+- If you own a Shape speaker and were looking for exactly this, read the limitation above and the release notes first.
+- Configuration, known limitations and the physical checklist: [`foobar/README.md`](foobar/README.md).
 
 ## Requirements
 
@@ -181,9 +125,7 @@ ffmpeg -version
 wambridge --discover
 ```
 
-Discovery sends repeated SSDP requests through active IPv4 adapters. When old
-firmware stays silent, it can fall back to checking Samsung's API on port
-`55001` in nearby `/24` networks.
+- Discovery sends repeated SSDP requests through active IPv4 adapters; when old firmware stays silent, it can fall back to checking Samsung's API on port `55001` in nearby `/24` networks.
 
 Useful diagnostics:
 
@@ -204,9 +146,7 @@ wambridge --device M5 --probe
 wambridge "D:\Music\track.opus" --device M5
 ```
 
-The profile stores the stable Samsung `device_id` and caches the latest working
-IP. If the address changes, WAM Bridge searches the LAN for the same device and
-updates the profile.
+- The profile stores the stable Samsung `device_id` and caches the latest working IP; if the address changes, WAM Bridge searches the LAN for the same device and updates the profile.
 
 On Windows profiles are stored in:
 
@@ -214,8 +154,7 @@ On Windows profiles are stored in:
 %LOCALAPPDATA%\WAMBridge\devices.json
 ```
 
-The foobar2000 component passes the configured alias to the same helper and
-profile resolver.
+- The foobar2000 component passes the configured alias to the same helper and profile resolver.
 
 Remove a saved profile:
 
@@ -225,18 +164,9 @@ wambridge --forget M5
 
 ## Startup volume safety
 
-The tested Shape M5 firmware uses raw API volume steps `0..30`. Values above 30
-are silently clamped to maximum while still returning success. The current
-client has not yet implemented model-aware percentage conversion, so treat
-volume arguments as raw M5 steps:
-
-- `3` is approximately 10 percent,
-- `6` is approximately 20 percent,
-- `30` is maximum.
-
-Old WAM firmware may jump to a high level while switching to URL playback. WAM
-Bridge mutes the speaker, starts the stream with 1.5 seconds of silence and then
-applies the requested bounded step after decoding begins.
+- Tested Shape M5 firmware: raw API volume steps `0..30`; values above 30 are silently clamped to maximum while still returning success.
+- Model-aware percentage conversion not yet implemented, so treat volume arguments as raw M5 steps: `3` is approximately 10 percent, `6` approximately 20 percent, `30` maximum.
+- Old WAM firmware may jump to a high level while switching to URL playback: WAM Bridge mutes the speaker, starts the stream with 1.5 seconds of silence and then applies the requested bounded step after decoding begins.
 
 Choose a cautious explicit level:
 
@@ -263,9 +193,8 @@ wambridge --device M5 --stop
 wambridge --device M5 --standby
 ```
 
-Native providers such as TuneIn use their CPM commands. DLNA uses UIC pause and
-resume. Samsung URL playback cannot be resumed reliably, so starting the source
-again creates a new session.
+- Native providers such as TuneIn use their CPM commands; DLNA uses UIC pause and resume.
+- Samsung URL playback cannot be resumed reliably, so starting the source again creates a new session.
 
 ## Radio stations
 
@@ -279,9 +208,7 @@ wambridge --radio-play paradise --device M5 --volume 3
 wambridge --radio-remove paradise
 ```
 
-A station can also carry its TuneIn id. The id is resolved when the station is played, so it
-follows the broadcaster if the stream address moves - the URLs saved beside it stay as
-fallbacks for when TuneIn cannot be reached or offers nothing usable:
+- A station can also carry its TuneIn id; the id is resolved when the station is played, so it follows the broadcaster if the stream address moves - the URLs saved beside it stay as fallbacks for when TuneIn cannot be reached or offers nothing usable:
 
 ```powershell
 wambridge --radio-add trojka "http://41.dktr.pl:8000/trojka.ogg" --tunein-id s15984
@@ -303,8 +230,7 @@ wambridge --radio-play trojka --device M5 --volume 3
 wambridge --radio-play czworka --device M5 --volume 3
 ```
 
-These are WAM Bridge stations and do not overwrite the three presets selected
-by the physical button on the speaker.
+- These are WAM Bridge stations and do not overwrite the three presets selected by the physical button on the speaker.
 
 ## Native TuneIn presets
 
@@ -316,9 +242,7 @@ wambridge --device M5 --tunein-play 0 --volume 3
 wambridge --device M5 --tunein-play "Radio Paradise" --volume 3
 ```
 
-Preset write commands are available: adjacent `my` moves were hardware-tested,
-but saving, removing and moving into physical slots 0-2 remain unverified. Back up
-`--tunein-list` first; `--tunein-remove` has no undo:
+- Preset write commands are available: adjacent `my` moves were hardware-tested, but saving, removing and moving into physical slots 0-2 remain unverified. Back up `--tunein-list` first; `--tunein-remove` has no undo:
 
 ```powershell
 wambridge --device M5 --tunein-save
@@ -326,15 +250,13 @@ wambridge --device M5 --tunein-remove 3
 wambridge --device M5 --tunein-move 1 2 0
 ```
 
-Android has no equivalent yet; writing presets from the phone still goes
-through Samsung's own app.
+- Android has no equivalent yet; writing presets from the phone still goes through Samsung's own app.
 
 ## Browsing and searching TuneIn
 
-The whole TuneIn catalogue is reachable without saving anything as a preset.
-`--tunein-browse` walks the tree; a path is the row numbers of the pages above,
-separated by slashes. `--tunein-search` finds a station by name. Both are
-paginated, so `--tunein-start` moves the window.
+- The whole TuneIn catalogue is reachable without saving anything as a preset.
+- `--tunein-browse` walks the tree; a path is the row numbers of the pages above, separated by slashes.
+- `--tunein-search` finds a station by name; both are paginated, so `--tunein-start` moves the window.
 
 ```powershell
 wambridge --device M5 --tunein-browse
@@ -343,13 +265,8 @@ wambridge --device M5 --tunein-search "Radio Paradise"
 wambridge --device M5 --tunein-search "jazz" --tunein-start 30
 ```
 
-Rows print as `index<TAB>kind<TAB>mediaid<TAB>title`. The `mediaid` is the stable
-TuneIn station id, so it is what goes into `--radio-add --tunein-id`; the leading
-index only means "this row on this page" and changes as you move.
-
-The speaker keeps the browse cursor itself, so a search leaves it in TuneIn's
-search results rather than the catalogue. `--tunein-browse` notices and steps
-back on its own.
+- Rows print as `index<TAB>kind<TAB>mediaid<TAB>title`. The `mediaid` is the stable TuneIn station id, so it is what goes into `--radio-add --tunein-id`; the leading index only means "this row on this page" and changes as you move.
+- The speaker keeps the browse cursor itself, so a search leaves it in TuneIn's search results rather than the catalogue; `--tunein-browse` notices and steps back on its own.
 
 ## Direct playback
 
@@ -366,20 +283,15 @@ Use MP3 output when FLAC is unstable on a particular firmware:
 wambridge "D:\Music\track.opus" --speaker 192.168.1.50 --format mp3
 ```
 
-When exactly one WAM speaker is discovered, `--speaker` may be omitted.
+- When exactly one WAM speaker is discovered, `--speaker` may be omitted.
 
 ## Notes
 
-- The local URL stream uses HTTP/1.0 without chunked transfer for old-firmware
-  compatibility.
-- The URL contains a random session token and exists only while the command is
-  running.
+- The local URL stream uses HTTP/1.0 without chunked transfer for old-firmware compatibility.
+- The URL contains a random session token and exists only while the command is running.
 - Do not expose port `55001` or a bridge HTTP port to the internet.
-- The tested M5 does not expose a standard UPnP AVTransport renderer. See the
-  protocol notes before restarting generic UPnP work.
-- `SetUrlPlayback` may freeze malformed firmware when the served body is not
-  playable audio. The bridge exposes only FFmpeg output and returns `404` for
-  other paths.
+- The tested M5 does not expose a standard UPnP AVTransport renderer; see the protocol notes before restarting generic UPnP work.
+- `SetUrlPlayback` may freeze malformed firmware when the served body is not playable audio; the bridge exposes only FFmpeg output and returns `404` for other paths.
 
 ## [License](LICENSE) <picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/github/github-mcp-server/blob/main/pkg/octicons/icons/law-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://github.com/github/github-mcp-server/blob/main/pkg/octicons/icons/law-light.png"><img src="https://github.com/github/github-mcp-server/blob/main/pkg/octicons/icons/law-light.png" width="20" height="20" alt="law"></picture>
 
