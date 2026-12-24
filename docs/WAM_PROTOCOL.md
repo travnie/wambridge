@@ -5,7 +5,7 @@ what is true for share/DLNA is not automatically true for `SetUrlPlayback` PCM s
 
 ## Index
 
-Section, then the API methods it mentions.
+Section, then the `Get*`/`Set*` methods it mentions (other commands: search the text).
 
 - [Test device](#test-device)
 - [Current path summary](#current-path-summary): `SetUrlPlayback`, `SetSharePlaybackControl`, `GetApInfo`, `SetPlaybackControl`

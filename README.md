@@ -10,9 +10,9 @@
 Windows-first bridge for streaming audio over Wi-Fi to Samsung Wireless Audio
 Multiroom speakers, including Shape M5 (`WAM550`/`WAM551`).
 
-- CLI: serves a tokenized local stream, starts it through Samsung's `SetUrlPlayback` API; hardware-validated.
+- CLI: serves a tokenized local stream, starts it through Samsung's `SetUrlPlayback` API.
 - foobar2000 output component: sends whatever foobar is playing, including internet radio.
-- Finite share/DLNA playback: `wambridge-share` and foobar's **Send to WAM (Share)** track context menu, outside the normal PCM output path; the foobar context-menu integration still needs a physical M5 pass.
+- Finite share/DLNA playback: `wambridge-share` and foobar's **Send to WAM (Share)** track context menu, outside the normal PCM output path; the CLI path is hardware-validated, the foobar context-menu integration still needs a physical M5 pass.
 
 Measured against one physical Shape M5 (`SPK-WAM550`, firmware `WAM550WWB-3117.1`); other models in the family are untested.
 

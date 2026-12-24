@@ -44,9 +44,9 @@ Pending M5 hardware check:
 
 ## 3. Sleep Timer / Standby
 
-**Software implemented 2026-09-22; Standby hardware-validated 2026-09-23.** Android exposes
+**Software implemented 2026-09-22; Standby now hardware-validated 2026-09-23.** Android exposes
 15/30/45/60/Off, reads speaker timer state, and routes commands through the current radio/renderer
-owner. On the rolling release, Standby released app-owned playback, armed the one-second
+owner. On the rolling release, Standby now released app-owned playback, armed the one-second
 speaker timer and the M5 front lamp went dark. Timed 15/30/45/60 presets still need a longer
 duration/readback pass before that whole path is marked fully hardware-validated.
 

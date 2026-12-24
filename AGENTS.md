@@ -21,7 +21,8 @@ older plausible explanations. This file covers only easy-to-miss traps.
 - Unimplemented firmware commands get silence, not refusal; each costs a full
   timeout. On the M5, `GetPowerStatus`, `GetLedStatus`, `GetStandbyMode`,
   `GetFeature`, `GetPowerSaving`, `GetAutoPowerDown` and `GetSpkStatus` always
-  time out; everything else answered in 0.02-0.2 s. Never let any of these
+  time out; everything else answered in 0.02-0.2 s. `GetSpkStatus` joined that
+  list 2026-08-15 in the same run. Never let any of these
   decide reading success: `get_status` once did, reporting a healthy speaker as
   unreachable.
 - For M5 liveness, use `GetSpkName`, not `wambridge-control status`. Status
