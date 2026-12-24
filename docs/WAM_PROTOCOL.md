@@ -45,7 +45,7 @@ Section, then the `Get*`/`Set*` methods it mentions (other commands: search the 
   - [Standby-now hardware pass 2026-09-23](#standby-now-hardware-pass-2026-09-23): `SetSleepTimer`, `GetSleepTimer`
   - [The three presets behind the physical Radio button](#the-three-presets-behind-the-physical-radio-button): `SetPlayPreset`, `SetSavePreset`, `SetRemovePreset`, `SetMovePreset`, `SetSelectRadio`, `GetCurrentRadioList`, `GetSelectRadioList`, `GetUpperRadioList`
   - [Adopting any of this, safest first](#adopting-any-of-this-safest-first): `GetCurrentEQMode`, `Get7BandEQList`, `GetEQBass`, `GetEQTreble`, `GetEQBalance`, `GetEQDrc`, `GetWooferLevel`, `GetRearLevel`, `GetAudioQuality`, `GetSpeakerStatus`, `GetPlayStatus`, `GetAvSourceAll`, `GetLed`, `GetBatteryStatus`, `GetGroupName`, `GetAlarmInfo`, `SetSelectRadio`, `GetCurrentRadioList`, `GetSelectRadioList`, `GetUpperRadioList`, `GetStationData`, `SetNetworkStandByMode`, `SetEQBass`, `SetEQTreble`, `SetEQBalance`, `SetEQDrc`, `SetWooferLevel`, `SetRearLevel`, `SetSavePreset`, `SetRemovePreset`, `SetMovePreset`, `SetCreateNewStation`, `SetDeleteStation`, `SetGroup`, `SetUngroup`, `SetMultispkGroup`, `SetStereo`, `SetMultichGroup`, `SetBuyer`, `SetSwuServerType`, `SetUartOnOff`, `SetShopMode`, `SetLocale`, `SetSwuTestServer`, `SetBtDut`, `SetDebugMode`, `SetSpeakerTime`, `SetManualSpeakerUpgrade`, `SetAp`, `SetApManual`, `SetIpInfo`
-  - [The full vocabulary](#the-full-vocabulary): every command name
+  - [The full vocabulary](#the-full-vocabulary): the 242 command names lifted from the Samsung app
 - [Safety and acceptance](#safety-and-acceptance)
 
 ## Test device
