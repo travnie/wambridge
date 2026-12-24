@@ -167,8 +167,8 @@ helper and pause that instead.
   match.
 
 While a PCM helper is active, the `Start sleep timer` menu command rides the helper's existing
-loopback control channel and persistent `55001` connection, so it does not create a competing
-socket. Timer semantics and ranges: [Configuration](#configuration).
+loopback control channel and persistent `55001` connection, so it does not open a competing
+socket (which destabilises playback). Timer semantics and ranges: [Configuration](#configuration).
 
 An explicit menu timer owns its original deadline:
 
