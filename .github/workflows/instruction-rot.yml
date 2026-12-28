@@ -59,4 +59,4 @@ jobs:
       contents: read
       issues: write
       pull-requests: write
-    uses: trvny/.github/.github/workflows/instruction-rot.yml@d7332abe6dd2f493b594f28fd5fcdeb76cd65816
+    uses: trvny/.github/.github/workflows/instruction-rot.yml@d6a321af359b139afdeff03e7499682c903e185e # v1.0.0
