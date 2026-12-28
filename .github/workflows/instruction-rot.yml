@@ -51,7 +51,7 @@ jobs:
         run: uvx --python 3.13 --from reuse==6.3.0 reuse lint
 
   # Skip unrelated changes; REUSE still checks every PR and main push.
-  # Shared implementation lives in trvny/.github.
+  # Shared implementation lives in trvny/.ai.
   instruction-rot:
     needs: lint
     if: ${{ !cancelled() && needs.lint.outputs.instructions != 'false' }}
@@ -59,4 +59,4 @@ jobs:
       contents: read
       issues: write
       pull-requests: write
-    uses: trvny/.github/.github/workflows/instruction-rot.yml@d6a321af359b139afdeff03e7499682c903e185e # v1.0.0
+    uses: trvny/.ai/.github/workflows/instruction-rot.yml@57ba34314f443263897377a7864f5210464f8bf2 # v1.0.0
