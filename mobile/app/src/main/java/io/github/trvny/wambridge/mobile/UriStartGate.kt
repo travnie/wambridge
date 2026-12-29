@@ -5,7 +5,7 @@ internal enum class UriAction {
     /** Playing: the new URI starts without waiting for `Play`. */
     START,
 
-    /** A start of this same URI is already under way. */
+    /** This URI is already streaming, or about to: leave the stream alone. */
     KEEP,
 
     /** Not playing: the URI is only stored. */
@@ -15,8 +15,9 @@ internal enum class UriAction {
 /**
  * Decides when the renderer has to (re)start its stream.
  *
- * Neutron's "next" sends a lone `SetAVTransportURI` while playing (AVTransport:1 §2.4.1.3: keep playing).
- * Other changes send `Play` right after it, which must not start the same stream twice.
+ * Neutron's "next" sends a lone `SetAVTransportURI` with the same URI while playing: the next track follows
+ * in the stream already open. Restarting it would make the M5 rejoin a FLAC stream past its header, which it
+ * cannot decode. A new URI starts at once (AVTransport:1 §2.4.1.3), and a following `Play` must not start it twice.
  */
 internal class UriStartGate(private val nowMs: () -> Long = { System.nanoTime() / 1_000_000 }) {
     private var starting: String? = null
@@ -24,10 +25,10 @@ internal class UriStartGate(private val nowMs: () -> Long = { System.nanoTime() 
     private var confirmBy: Long? = null
 
     @Synchronized
-    fun onSetUri(transportState: String, uri: String): UriAction {
+    fun onSetUri(transportState: String, uri: String, streamingThisUri: Boolean = false): UriAction {
         val action = when {
             uri.isBlank() -> UriAction.IDLE
-            transportState == "PLAYING" -> UriAction.START
+            transportState == "PLAYING" -> if (streamingThisUri) UriAction.KEEP else UriAction.START
             transportState != "TRANSITIONING" -> UriAction.IDLE
             uri == starting -> UriAction.KEEP
             else -> UriAction.START

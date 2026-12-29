@@ -10,8 +10,15 @@ class UriStartGateTest {
     private val gate = UriStartGate { now }
 
     @Test
-    fun loneSetWhilePlayingStarts() {
+    fun loneSetOfANewUriWhilePlayingStarts() {
         assertEquals(UriAction.START, gate.onSetUri("PLAYING", "b"))
+    }
+
+    @Test
+    fun loneSetOfTheStreamingUriLeavesTheStreamAlone() {
+        assertEquals(UriAction.KEEP, gate.onSetUri("PLAYING", "a", streamingThisUri = true))
+        gate.answered()
+        assertFalse(gate.onPlay("PLAYING", "a"))
     }
 
     @Test

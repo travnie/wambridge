@@ -353,7 +353,7 @@ internal class UpnpRenderer(
         }
     }
 
-    /** The controller changed tracks mid-play. The URI is set either way, so a failed start is not its error. */
+    /** The controller moved to another URI mid-play. The URI is set either way, so a failed start is not its error. */
     private fun startFromNewUri() {
         state.transportState = "TRANSITIONING"
         try {
@@ -392,6 +392,7 @@ internal class UpnpRenderer(
         when (action) {
             "SetAVTransportURI" -> {
                 val previous = state.transportState
+                val previousUri = state.currentUri
                 synchronized(state.uriLock) {
                     val uri = soapValue(request.body, "CurrentURI")
                     // A queued "next" belonged to the old URI; the closing relay must not put it back.
@@ -403,7 +404,8 @@ internal class UpnpRenderer(
                     state.currentMetadata = soapValue(request.body, "CurrentURIMetaData")
                 }
                 state.lastError = ""
-                when (state.startGate.onSetUri(previous, state.currentUri)) {
+                val streamingThisUri = hasActiveStream && state.currentUri == previousUri
+                when (state.startGate.onSetUri(previous, state.currentUri, streamingThisUri)) {
                     UriAction.START -> startFromNewUri()
                     UriAction.KEEP -> Unit
                     UriAction.IDLE -> state.transportState = "STOPPED"
