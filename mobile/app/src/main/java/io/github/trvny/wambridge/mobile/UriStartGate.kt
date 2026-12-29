@@ -18,9 +18,10 @@ internal enum class UriAction {
  * Neutron's "next" sends a lone `SetAVTransportURI` while playing (AVTransport:1 §2.4.1.3: keep playing).
  * Other changes send `Play` right after it, which must not start the same stream twice.
  */
-internal class UriStartGate {
+internal class UriStartGate(private val nowMs: () -> Long = { System.nanoTime() / 1_000_000 }) {
     private var starting: String? = null
     private var startedBySetUri: String? = null
+    private var confirmBy: Long? = null
 
     @Synchronized
     fun onSetUri(transportState: String, uri: String): UriAction {
@@ -35,6 +36,7 @@ internal class UriStartGate {
             UriAction.START -> {
                 starting = uri
                 startedBySetUri = uri
+                confirmBy = null
             }
             UriAction.IDLE -> reset()
             UriAction.KEEP -> Unit
@@ -42,19 +44,36 @@ internal class UriStartGate {
         return action
     }
 
-    /** False when this `Play` only confirms the start [onSetUri] has just made. */
+    /** The controller is about to get the answer to its `SetAVTransportURI`: a confirming `Play` is due now. */
+    @Synchronized
+    fun answered() {
+        confirmBy = nowMs() + CONFIRM_WINDOW_MS
+    }
+
+    /**
+     * False when this `Play` only confirms the start [onSetUri] has just made.
+     * The speaker may have opened the stream by then, so `PLAYING` counts too.
+     */
     @Synchronized
     fun onPlay(transportState: String, uri: String): Boolean {
-        val confirms = transportState == "TRANSITIONING" && uri == startedBySetUri
+        val active = transportState == "TRANSITIONING" || transportState == "PLAYING"
+        val inTime = confirmBy?.let { nowMs() <= it } ?: true
+        val confirms = active && inTime && uri == startedBySetUri
         startedBySetUri = null
         starting = uri
         return !confirms
     }
 
-    /** Stream opened, stopped, paused or failed: nothing is pending. */
+    /** Stopped, paused or failed: nothing is pending. */
     @Synchronized
     fun reset() {
         starting = null
         startedBySetUri = null
+        confirmBy = null
+    }
+
+    private companion object {
+        // Neutron sends its Play about 30 ms after the answer.
+        const val CONFIRM_WINDOW_MS = 3_000L
     }
 }

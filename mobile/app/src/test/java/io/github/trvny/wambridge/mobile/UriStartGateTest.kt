@@ -6,7 +6,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class UriStartGateTest {
-    private val gate = UriStartGate()
+    private var now = 0L
+    private val gate = UriStartGate { now }
 
     @Test
     fun loneSetWhilePlayingStarts() {
@@ -44,9 +45,18 @@ class UriStartGateTest {
     }
 
     @Test
-    fun playOverAnOpenStreamRestarts() {
+    fun playAfterTheStreamOpenedIsStillOnlyAConfirmation() {
         gate.onSetUri("PLAYING", "b")
-        gate.reset()
+        gate.answered()
+        now = 600
+        assertFalse(gate.onPlay("PLAYING", "b"))
+    }
+
+    @Test
+    fun playLongAfterALoneSetRestarts() {
+        gate.onSetUri("PLAYING", "b")
+        gate.answered()
+        now = 60_000
         assertTrue(gate.onPlay("PLAYING", "b"))
     }
 }

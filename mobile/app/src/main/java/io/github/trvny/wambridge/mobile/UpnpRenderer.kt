@@ -388,6 +388,7 @@ internal class UpnpRenderer(
                     UriAction.KEEP -> Unit
                     UriAction.IDLE -> state.transportState = "STOPPED"
                 }
+                state.startGate.answered()
                 soapOk(out, AV_TRANSPORT, action)
             }
             "SetNextAVTransportURI" -> {
@@ -566,7 +567,6 @@ internal class UpnpRenderer(
         }
         report("Relay active · ${describe()}", false)
         try {
-            state.startGate.reset()
             callbacks.onStreamOpened()
             // The controller has already found us and the M5 is pulling audio.
             // Stop forcing Wi-Fi multicast delivery while the stream is active;
