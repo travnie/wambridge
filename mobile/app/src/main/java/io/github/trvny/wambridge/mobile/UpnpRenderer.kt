@@ -76,6 +76,8 @@ internal class RendererState(val udn: String) {
     @Volatile var requestedMute: Boolean? = null
 
     @Volatile var lastError = ""
+
+    val startGate = UriStartGate()
 }
 
 internal class UpnpRenderer(
@@ -345,18 +347,47 @@ internal class UpnpRenderer(
         }
     }
 
+    /** The controller changed tracks mid-play. The URI is set either way, so a failed start is not its error. */
+    private fun startFromNewUri() {
+        state.transportState = "TRANSITIONING"
+        try {
+            callbacks.onPlay(streamUrl)
+        } catch (error: IllegalStateException) {
+            state.startGate.reset()
+            state.transportState = "STOPPED"
+            state.lastError = error.message.orEmpty()
+            Log.w("WAMBridgeRelay", "Could not start the new URI", error)
+        }
+    }
+
     private fun handleAvTransport(out: BufferedOutputStream, request: HttpRequest) {
         val action = soapAction(request)
         val timeline = ExtendedRelayDiagnostics.timeline
         if (timeline.enabled && action in setOf("SetAVTransportURI", "SetNextAVTransportURI", "Play", "Pause", "Stop", "Seek")) {
-            timeline.record("DLNA $action")
+            // Never the URI itself: only whether the controller reused it.
+            val uri = if (action != "SetAVTransportURI") {
+                ""
+            } else if (soapValue(request.body, "CurrentURI") == state.currentUri) {
+                " uri=same"
+            } else {
+                " uri=changed"
+            }
+            timeline.record("DLNA $action$uri")
         }
         when (action) {
             "SetAVTransportURI" -> {
+                val previous = state.transportState
                 state.currentUri = soapValue(request.body, "CurrentURI")
                 state.currentMetadata = soapValue(request.body, "CurrentURIMetaData")
-                state.transportState = "STOPPED"
+                // A queued "next" belonged to the old URI; the closing relay must not put it back.
+                state.nextUri = ""
+                state.nextMetadata = ""
                 state.lastError = ""
+                when (state.startGate.onSetUri(previous, state.currentUri)) {
+                    UriAction.START -> startFromNewUri()
+                    UriAction.KEEP -> Unit
+                    UriAction.IDLE -> state.transportState = "STOPPED"
+                }
                 soapOk(out, AV_TRANSPORT, action)
             }
             "SetNextAVTransportURI" -> {
@@ -366,16 +397,25 @@ internal class UpnpRenderer(
             }
             "Play" -> {
                 require(state.currentUri.isNotBlank()) { "No CurrentURI" }
-                callbacks.onPlay(streamUrl)
-                state.transportState = "TRANSITIONING"
+                if (state.startGate.onPlay(state.transportState, state.currentUri)) {
+                    try {
+                        callbacks.onPlay(streamUrl)
+                    } catch (error: IllegalStateException) {
+                        state.startGate.reset()
+                        throw error
+                    }
+                    state.transportState = "TRANSITIONING"
+                }
                 soapOk(out, AV_TRANSPORT, action)
             }
             "Pause" -> {
+                state.startGate.reset()
                 callbacks.onPause()
                 state.transportState = "PAUSED_PLAYBACK"
                 soapOk(out, AV_TRANSPORT, action)
             }
             "Stop" -> {
+                state.startGate.reset()
                 callbacks.onStop()
                 state.transportState = "STOPPED"
                 soapOk(out, AV_TRANSPORT, action)
@@ -526,6 +566,7 @@ internal class UpnpRenderer(
         }
         report("Relay active · ${describe()}", false)
         try {
+            state.startGate.reset()
             callbacks.onStreamOpened()
             // The controller has already found us and the M5 is pulling audio.
             // Stop forcing Wi-Fi multicast delivery while the stream is active;
