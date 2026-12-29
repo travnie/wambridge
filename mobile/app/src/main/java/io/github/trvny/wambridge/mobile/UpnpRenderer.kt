@@ -78,6 +78,12 @@ internal class RendererState(val udn: String) {
     @Volatile var lastError = ""
 
     val startGate = UriStartGate()
+
+    /** Guards the current/next URI pair, which a closing relay also rewrites. */
+    val uriLock = Any()
+
+    /** One transport change at a time: a Stop must not land between a Set's decision and its start. */
+    val transportLock = Any()
 }
 
 internal class UpnpRenderer(
@@ -361,6 +367,15 @@ internal class UpnpRenderer(
     }
 
     private fun handleAvTransport(out: BufferedOutputStream, request: HttpRequest) {
+        // Queries never wait for a start in progress.
+        if (soapAction(request).startsWith("Get")) {
+            applyAvTransport(out, request)
+        } else {
+            synchronized(state.transportLock) { applyAvTransport(out, request) }
+        }
+    }
+
+    private fun applyAvTransport(out: BufferedOutputStream, request: HttpRequest) {
         val action = soapAction(request)
         val timeline = ExtendedRelayDiagnostics.timeline
         if (timeline.enabled && action in setOf("SetAVTransportURI", "SetNextAVTransportURI", "Play", "Pause", "Stop", "Seek")) {
@@ -377,11 +392,13 @@ internal class UpnpRenderer(
         when (action) {
             "SetAVTransportURI" -> {
                 val previous = state.transportState
-                state.currentUri = soapValue(request.body, "CurrentURI")
-                state.currentMetadata = soapValue(request.body, "CurrentURIMetaData")
-                // A queued "next" belonged to the old URI; the closing relay must not put it back.
-                state.nextUri = ""
-                state.nextMetadata = ""
+                synchronized(state.uriLock) {
+                    // A queued "next" belonged to the old URI; the closing relay must not put it back.
+                    state.nextUri = ""
+                    state.nextMetadata = ""
+                    state.currentUri = soapValue(request.body, "CurrentURI")
+                    state.currentMetadata = soapValue(request.body, "CurrentURIMetaData")
+                }
                 state.lastError = ""
                 when (state.startGate.onSetUri(previous, state.currentUri)) {
                     UriAction.START -> startFromNewUri()
@@ -711,11 +728,13 @@ internal class UpnpRenderer(
             watchdog?.cancel(false)
             if (activeStream.compareAndSet(client, null)) {
                 resumeDiscoveryAfterStream()
-                if (state.nextUri.isNotBlank()) {
-                    state.currentUri = state.nextUri
-                    state.currentMetadata = state.nextMetadata
-                    state.nextUri = ""
-                    state.nextMetadata = ""
+                synchronized(state.uriLock) {
+                    if (state.nextUri.isNotBlank()) {
+                        state.currentUri = state.nextUri
+                        state.currentMetadata = state.nextMetadata
+                        state.nextUri = ""
+                        state.nextMetadata = ""
+                    }
                 }
                 callbacks.onStreamClosed()
             }
