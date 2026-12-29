@@ -30,6 +30,13 @@ class UriStartGateTest {
     }
 
     @Test
+    fun playAfterAKeptSetIsAConfirmation() {
+        assertTrue(gate.onPlay("STOPPED", "b"))
+        assertEquals(UriAction.KEEP, gate.onSetUri("TRANSITIONING", "b"))
+        assertFalse(gate.onPlay("TRANSITIONING", "b"))
+    }
+
+    @Test
     fun setOutsidePlaybackOnlyStores() {
         assertEquals(UriAction.IDLE, gate.onSetUri("STOPPED", "b"))
         assertEquals(UriAction.IDLE, gate.onSetUri("PAUSED_PLAYBACK", "b"))

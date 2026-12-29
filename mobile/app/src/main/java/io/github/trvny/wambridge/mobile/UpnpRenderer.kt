@@ -393,10 +393,13 @@ internal class UpnpRenderer(
             "SetAVTransportURI" -> {
                 val previous = state.transportState
                 synchronized(state.uriLock) {
+                    val uri = soapValue(request.body, "CurrentURI")
                     // A queued "next" belonged to the old URI; the closing relay must not put it back.
-                    state.nextUri = ""
-                    state.nextMetadata = ""
-                    state.currentUri = soapValue(request.body, "CurrentURI")
+                    if (uri != state.currentUri) {
+                        state.nextUri = ""
+                        state.nextMetadata = ""
+                    }
+                    state.currentUri = uri
                     state.currentMetadata = soapValue(request.body, "CurrentURIMetaData")
                 }
                 state.lastError = ""
@@ -409,8 +412,10 @@ internal class UpnpRenderer(
                 soapOk(out, AV_TRANSPORT, action)
             }
             "SetNextAVTransportURI" -> {
-                state.nextUri = soapValue(request.body, "NextURI")
-                state.nextMetadata = soapValue(request.body, "NextURIMetaData")
+                synchronized(state.uriLock) {
+                    state.nextUri = soapValue(request.body, "NextURI")
+                    state.nextMetadata = soapValue(request.body, "NextURIMetaData")
+                }
                 soapOk(out, AV_TRANSPORT, action)
             }
             "Play" -> {

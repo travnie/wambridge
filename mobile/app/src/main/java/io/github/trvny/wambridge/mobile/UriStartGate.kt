@@ -39,7 +39,11 @@ internal class UriStartGate(private val nowMs: () -> Long = { System.nanoTime() 
                 confirmBy = null
             }
             UriAction.IDLE -> reset()
-            UriAction.KEEP -> Unit
+            // The controller may follow this Set with a Play too.
+            UriAction.KEEP -> {
+                startedBySetUri = uri
+                confirmBy = null
+            }
         }
         return action
     }
