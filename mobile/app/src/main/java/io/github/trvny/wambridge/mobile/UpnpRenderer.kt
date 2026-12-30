@@ -618,6 +618,25 @@ internal class UpnpRenderer(
                         copyL16(input, out, onProgress, onStage)
                     } else {
                         val probe = if (timeline.enabled) RelayFormatProbe(baseType) else null
+                        if (baseType == "audio/flac" || baseType == "audio/x-flac") {
+                            stage.set(PHASE_WAITING_FOR_NEUTRON)
+                            val head = FlacStreamHeader.peek(input)
+                            // A connection made mid-stream starts at a frame: the M5 needs the header.
+                            val rebuilt = FlacStreamHeader.rebuild(head)
+                            rebuilt?.let {
+                                out.write(it.bytes)
+                                probe?.observe(it.bytes, it.bytes.size)
+                            }
+                            if (timeline.enabled) {
+                                val found = when {
+                                    rebuilt != null ->
+                                        "rebuilt rate=${rebuilt.sampleRate}Hz channels=${rebuilt.channels} bits=${rebuilt.bits}"
+                                    FlacStreamHeader.isPresent(head) -> "original"
+                                    else -> "missing"
+                                }
+                                timeline.record("HTTP #$connectionId FLAC header=$found")
+                            }
+                        }
                         copyStream(input, out, onProgress, onStage) { bytes, count ->
                             probe?.observe(bytes, count, timeline.enabled)?.let {
                                 timeline.record("HTTP #$connectionId $it")
