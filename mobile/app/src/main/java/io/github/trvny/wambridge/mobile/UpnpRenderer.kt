@@ -590,6 +590,8 @@ internal class UpnpRenderer(
             try { previous.close() } catch (_: Exception) { }
         }
         report("Relay active · ${describe()}", false)
+        // What this relay serves; the controller may set another URI before it ends.
+        var streamedUri = state.currentUri
         try {
             callbacks.onStreamOpened()
             // The controller has already found us and the M5 is pulling audio.
@@ -633,6 +635,7 @@ internal class UpnpRenderer(
 
             stage.set("connecting to Neutron")
             val source = state.currentUri
+            streamedUri = source
             require(isLocalPlayerUri(source)) { "Only this phone's HTTP sources are accepted" }
             val connection = (URI(source).toURL().openConnection() as HttpURLConnection).apply {
                 connectTimeout = SOURCE_CONNECT_TIMEOUT_MS
@@ -736,7 +739,7 @@ internal class UpnpRenderer(
             if (activeStream.compareAndSet(client, null)) {
                 resumeDiscoveryAfterStream()
                 synchronized(state.uriLock) {
-                    if (state.nextUri.isNotBlank()) {
+                    if (state.currentUri == streamedUri && state.nextUri.isNotBlank()) {
                         state.currentUri = state.nextUri
                         state.currentMetadata = state.nextMetadata
                         state.nextUri = ""

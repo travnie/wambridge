@@ -61,9 +61,12 @@ internal class UriStartGate(private val nowMs: () -> Long = { System.nanoTime() 
      */
     @Synchronized
     fun onPlay(transportState: String, uri: String): Boolean {
-        val active = transportState == "TRANSITIONING" || transportState == "PLAYING"
-        val inTime = confirmBy?.let { nowMs() <= it } ?: true
-        val confirms = active && inTime && uri == startedBySetUri
+        val confirms = uri == startedBySetUri && when (transportState) {
+            // The speaker has not opened the stream yet: offering it again would only restart that.
+            "TRANSITIONING" -> true
+            "PLAYING" -> confirmBy?.let { nowMs() <= it } ?: true
+            else -> false
+        }
         startedBySetUri = null
         starting = uri
         return !confirms

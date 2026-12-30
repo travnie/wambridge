@@ -67,6 +67,14 @@ class UriStartGateTest {
     }
 
     @Test
+    fun aLatePlayDuringTheStartIsStillOnlyAConfirmation() {
+        gate.onSetUri("PLAYING", "b")
+        gate.answered()
+        now = 3_001
+        assertFalse(gate.onPlay("TRANSITIONING", "b"))
+    }
+
+    @Test
     fun playLongAfterALoneSetRestarts() {
         gate.onSetUri("PLAYING", "b")
         gate.answered()
