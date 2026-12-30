@@ -76,6 +76,14 @@ internal class RendererState(val udn: String) {
     @Volatile var requestedMute: Boolean? = null
 
     @Volatile var lastError = ""
+
+    val startGate = UriStartGate()
+
+    /** Guards the current/next URI pair, which a closing relay also rewrites. */
+    val uriLock = Any()
+
+    /** One transport change at a time: a Stop must not land between a Set's decision and its start. */
+    val transportLock = Any()
 }
 
 internal class UpnpRenderer(
@@ -345,37 +353,94 @@ internal class UpnpRenderer(
         }
     }
 
+    /** The controller moved to another URI mid-play. The URI is set either way, so a failed start is not its error. */
+    private fun startFromNewUri() {
+        state.transportState = "TRANSITIONING"
+        try {
+            callbacks.onPlay(streamUrl)
+        } catch (error: IllegalStateException) {
+            state.startGate.reset()
+            state.transportState = "STOPPED"
+            state.lastError = error.message.orEmpty()
+            Log.w("WAMBridgeRelay", "Could not start the new URI", error)
+        }
+    }
+
     private fun handleAvTransport(out: BufferedOutputStream, request: HttpRequest) {
+        // Queries never wait for a start in progress.
+        if (soapAction(request).startsWith("Get")) {
+            applyAvTransport(out, request)
+        } else {
+            synchronized(state.transportLock) { applyAvTransport(out, request) }
+        }
+    }
+
+    private fun applyAvTransport(out: BufferedOutputStream, request: HttpRequest) {
         val action = soapAction(request)
         val timeline = ExtendedRelayDiagnostics.timeline
         if (timeline.enabled && action in setOf("SetAVTransportURI", "SetNextAVTransportURI", "Play", "Pause", "Stop", "Seek")) {
-            timeline.record("DLNA $action")
+            // Never the URI itself: only whether the controller reused it.
+            val uri = if (action != "SetAVTransportURI") {
+                ""
+            } else if (soapValue(request.body, "CurrentURI") == state.currentUri) {
+                " uri=same"
+            } else {
+                " uri=changed"
+            }
+            timeline.record("DLNA $action$uri")
         }
         when (action) {
             "SetAVTransportURI" -> {
-                state.currentUri = soapValue(request.body, "CurrentURI")
-                state.currentMetadata = soapValue(request.body, "CurrentURIMetaData")
-                state.transportState = "STOPPED"
+                val previous = state.transportState
+                val previousUri = state.currentUri
+                synchronized(state.uriLock) {
+                    val uri = soapValue(request.body, "CurrentURI")
+                    // A queued "next" belonged to the old URI; the closing relay must not put it back.
+                    if (uri != state.currentUri) {
+                        state.nextUri = ""
+                        state.nextMetadata = ""
+                    }
+                    state.currentUri = uri
+                    state.currentMetadata = soapValue(request.body, "CurrentURIMetaData")
+                }
                 state.lastError = ""
+                val streamingThisUri = hasActiveStream && state.currentUri == previousUri
+                when (state.startGate.onSetUri(previous, state.currentUri, streamingThisUri)) {
+                    UriAction.START -> startFromNewUri()
+                    UriAction.KEEP -> Unit
+                    UriAction.IDLE -> state.transportState = "STOPPED"
+                }
+                state.startGate.answered()
                 soapOk(out, AV_TRANSPORT, action)
             }
             "SetNextAVTransportURI" -> {
-                state.nextUri = soapValue(request.body, "NextURI")
-                state.nextMetadata = soapValue(request.body, "NextURIMetaData")
+                synchronized(state.uriLock) {
+                    state.nextUri = soapValue(request.body, "NextURI")
+                    state.nextMetadata = soapValue(request.body, "NextURIMetaData")
+                }
                 soapOk(out, AV_TRANSPORT, action)
             }
             "Play" -> {
                 require(state.currentUri.isNotBlank()) { "No CurrentURI" }
-                callbacks.onPlay(streamUrl)
-                state.transportState = "TRANSITIONING"
+                if (state.startGate.onPlay(state.transportState, state.currentUri)) {
+                    try {
+                        callbacks.onPlay(streamUrl)
+                    } catch (error: IllegalStateException) {
+                        state.startGate.reset()
+                        throw error
+                    }
+                    state.transportState = "TRANSITIONING"
+                }
                 soapOk(out, AV_TRANSPORT, action)
             }
             "Pause" -> {
+                state.startGate.reset()
                 callbacks.onPause()
                 state.transportState = "PAUSED_PLAYBACK"
                 soapOk(out, AV_TRANSPORT, action)
             }
             "Stop" -> {
+                state.startGate.reset()
                 callbacks.onStop()
                 state.transportState = "STOPPED"
                 soapOk(out, AV_TRANSPORT, action)
@@ -525,6 +590,8 @@ internal class UpnpRenderer(
             try { previous.close() } catch (_: Exception) { }
         }
         report("Relay active · ${describe()}", false)
+        // What this relay serves; the controller may set another URI before it ends.
+        var streamedUri = state.currentUri
         try {
             callbacks.onStreamOpened()
             // The controller has already found us and the M5 is pulling audio.
@@ -568,6 +635,7 @@ internal class UpnpRenderer(
 
             stage.set("connecting to Neutron")
             val source = state.currentUri
+            streamedUri = source
             require(isLocalPlayerUri(source)) { "Only this phone's HTTP sources are accepted" }
             val connection = (URI(source).toURL().openConnection() as HttpURLConnection).apply {
                 connectTimeout = SOURCE_CONNECT_TIMEOUT_MS
@@ -670,11 +738,13 @@ internal class UpnpRenderer(
             watchdog?.cancel(false)
             if (activeStream.compareAndSet(client, null)) {
                 resumeDiscoveryAfterStream()
-                if (state.nextUri.isNotBlank()) {
-                    state.currentUri = state.nextUri
-                    state.currentMetadata = state.nextMetadata
-                    state.nextUri = ""
-                    state.nextMetadata = ""
+                synchronized(state.uriLock) {
+                    if (state.currentUri == streamedUri && state.nextUri.isNotBlank()) {
+                        state.currentUri = state.nextUri
+                        state.currentMetadata = state.nextMetadata
+                        state.nextUri = ""
+                        state.nextMetadata = ""
+                    }
                 }
                 callbacks.onStreamClosed()
             }
