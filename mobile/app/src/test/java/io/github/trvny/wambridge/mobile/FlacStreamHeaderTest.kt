@@ -57,6 +57,13 @@ class FlacStreamHeaderTest {
     }
 
     @Test
+    fun aBlockSizeThatStreamInfoCannotHoldIsNotTrusted() {
+        assertNull(FlacStreamHeader.rebuild(frame(0x79, 0x18, 0x00, 0xFF, 0xFF)))
+        val largest = requireNotNull(FlacStreamHeader.rebuild(frame(0x79, 0x18, 0x00, 0xFF, 0xFE)))
+        assertEquals(65_535, largest.blockSize)
+    }
+
+    @Test
     fun peekingSurvivesShortReadsAndConsumesNothing() {
         val data = ByteArray(100) { it.toByte() }
         val trickle = object : FilterInputStream(ByteArrayInputStream(data)) {

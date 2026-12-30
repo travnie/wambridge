@@ -14,8 +14,9 @@ internal class RebuiltFlacHeader(
 /**
  * Neutron serves one continuous FLAC stream and sends `fLaC` + STREAMINFO only at its start. A connection
  * made later begins with a bare frame, which the M5 cannot decode: it reads about 1.1 MB, resets and
- * reconnects for ever (measured on the speaker, 29.12.2026). Every frame header states rate, channels and
- * bit depth, so the missing header can be rebuilt.
+ * reconnects for ever (measured on the speaker, 29.12.2026). Neutron's frame headers state rate, channels
+ * and bit depth, so the missing header can be rebuilt. A frame that leaves one of them to STREAMINFO passes
+ * through untouched.
  */
 internal object FlacStreamHeader {
     /** The longest possible frame header. */
@@ -59,6 +60,8 @@ internal object FlacStreamHeader {
             7 -> (frame.next16() ?: return null) + 1
             else -> 256 shl (blockCode - 8)
         }
+        // 65536 does not fit the 16-bit STREAMINFO field, and FLAC forbids it.
+        if (blockSize > MAX_BLOCK) return null
         val sampleRate = when (rateCode) {
             in 1..11 -> SAMPLE_RATES[rateCode]
             12 -> (frame.next() ?: return null) * 1000
