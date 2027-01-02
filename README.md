@@ -309,6 +309,6 @@ py -m unittest discover -s tests -v
 
 <!-- markdownlint-disable MD033 -->
 <!--STARTS_HERE_QUOTE_README-->
-<i>❝What good can come from meeting death with tears? If a man Is sorry for himself, he doubles death. — Euripides❞</i>
+<i>❝“Computer viruses are an urban legend.”— Peter Norton, 1988❞</i>
 <!--ENDS_HERE_QUOTE_README-->
 <!-- markdownlint-enable MD033 -->
